@@ -140,3 +140,13 @@ async def test_invert_tilt_flips_direction() -> None:
     await mover.move_fov(0.0, 0.5)
 
     assert ("continuous", 0.0, -1.0) in backend.calls
+
+
+@pytest.mark.asyncio
+async def test_invert_pan_applies_to_continuous_move() -> None:
+    backend = FakeBackend()
+    mover = Mover(backend, CalibrationConfig(invert_pan=True, invert_tilt=True))
+
+    await mover.continuous(1.0, 0.5)
+
+    assert ("continuous", -1.0, -0.5) in backend.calls

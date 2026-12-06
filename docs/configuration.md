@@ -103,9 +103,10 @@ Set `min_pulse` to the shortest pulse the camera responds to (0.05–0.1 s is
 typical) and every real move gets at least that long. Moves of zero are still
 skipped, and the tracked home position is unaffected by the clamp.
 
-`invert_pan` and `invert_tilt` flip the command direction only. Position
-tracking and home returns stay in logical coordinates, so an inverted axis still
-returns home correctly.
+`invert_pan` and `invert_tilt` flip the command direction for both continuous
+and relative moves. They apply at the point where a velocity is sent to the
+backend, so position tracking and home returns stay in logical coordinates and
+an inverted axis still returns home correctly.
 
 ## Drivers
 
