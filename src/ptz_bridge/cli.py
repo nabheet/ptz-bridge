@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
+import os
 
 from . import __version__
 from .config import load_config
@@ -34,7 +35,9 @@ def main(argv: list[str] | None = None) -> None:
 
     args = parser.parse_args(argv)
     config = load_config(args.config)
-    configure_logging(args.log_level or config.log_level)
+    configure_logging(
+        args.log_level or os.environ.get("LOG_LEVEL") or config.log_level
+    )
 
     if args.command == "check":
         for camera in config.cameras:
