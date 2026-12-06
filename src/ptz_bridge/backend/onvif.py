@@ -14,6 +14,7 @@ from ..models import Capabilities, Preset, PtzStatus
 from ..onvif import soap
 from ..registry import register
 from .base import BackendError
+from .goolink import GoolinkClient
 
 WSSE = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd"
 WSU = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd"
@@ -36,6 +37,7 @@ class OnvifBackend:
         auth: str = "none",
         capabilities: Capabilities | None = None,
         timeout: float = 10.0,
+        goolink: GoolinkClient | None = None,
     ) -> None:
         self.url = url
         self.ptz_url = ptz_url or url.replace("/device_service", "/ptz_service")
@@ -44,6 +46,7 @@ class OnvifBackend:
         self.password = password
         self.auth = auth
         self.capabilities = capabilities or Capabilities()
+        self.goolink = goolink
         client_auth = (
             httpx.DigestAuth(username, password)
             if auth == "digest" and username and password
@@ -55,6 +58,8 @@ class OnvifBackend:
         return None
 
     async def close(self) -> None:
+        if self.goolink is not None:
+            await self.goolink.close()
         await self._client.aclose()
 
     def _wsse_header(self) -> str:
@@ -148,16 +153,9 @@ class OnvifBackend:
         )
 
     async def continuous_zoom(self, vz: float) -> None:
-        await self._post(
-            self.ptz_url,
-            self._ptz(
-                f"<tptz:ProfileToken>{escape(self.profile)}</tptz:ProfileToken>"
-                f'<tptz:Velocity><tt:Zoom x="{vz}" space="{ZOOM_VELOCITY}"/>'
-                "</tptz:Velocity>",
-                "ContinuousMove",
-            ),
-            "http://www.onvif.org/ver20/ptz/wsdl/ContinuousMove",
-        )
+        if self.goolink is None:
+            raise BackendError("GooLink zoom is not configured")
+        await self.goolink.start_zoom(vz)
 
     async def absolute_zoom(self, z: float) -> None:
         await self._post(
@@ -172,6 +170,8 @@ class OnvifBackend:
         )
 
     async def stop(self) -> None:
+        if self.goolink is not None:
+            await self.goolink.stop_zoom()
         await self._post(
             self.ptz_url,
             self._ptz(
@@ -275,6 +275,13 @@ def _float(value: str | None) -> float | None:
 
 @register("onvif")
 def build_onvif(camera: CameraConfig) -> OnvifBackend:
+    goolink = None
+    if camera.goolink_host and camera.goolink_login_file:
+        goolink = GoolinkClient(
+            camera.goolink_host,
+            camera.goolink_port,
+            camera.goolink_login_file,
+        )
     return OnvifBackend(
         url=camera.url,
         ptz_url=camera.ptz_url,
@@ -283,4 +290,5 @@ def build_onvif(camera: CameraConfig) -> OnvifBackend:
         password=camera.password,
         auth=camera.auth,
         capabilities=camera.capabilities,
+        goolink=goolink,
     )

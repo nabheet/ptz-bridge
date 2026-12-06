@@ -38,3 +38,26 @@ def test_password_env_wins_over_file(tmp_path: Path, monkeypatch) -> None:
         )
     )
     assert config.cameras[0].password == "from-env"
+
+
+def test_goolink_config_is_parsed(tmp_path: Path) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        "\n".join(
+            [
+                "cameras:",
+                "  garage:",
+                "    port: 8890",
+                "    driver: onvif",
+                "    goolink:",
+                "      host: 192.0.2.10",
+                "      port: 30000",
+                "      login_file: /run/secrets/GOOLINK_LOGIN",
+            ]
+        )
+        + "\n"
+    )
+    camera = load_config(path).cameras[0]
+    assert camera.goolink_host == "192.0.2.10"
+    assert camera.goolink_port == 30000
+    assert camera.goolink_login_file == "/run/secrets/GOOLINK_LOGIN"
