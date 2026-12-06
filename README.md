@@ -101,6 +101,19 @@ Run through Docker Compose:
 docker compose -f examples/docker-compose.yaml up -d
 ```
 
+## Container image
+
+Published to GHCR as `ghcr.io/<owner>/ptz-bridge` on pushes to `main` and on
+`v*` tags, for `linux/amd64` and `linux/arm64`. Replace `<owner>` with the
+GitHub account or organization that owns the repository.
+
+```bash
+docker pull ghcr.io/<owner>/ptz-bridge:latest
+```
+
+The first publish may create a private package; set its visibility to public
+under the repository's package settings.
+
 ## Security
 
 The bridge is LAN-only. It speaks plain HTTP. Do not expose it to the internet.

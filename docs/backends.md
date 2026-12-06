@@ -41,10 +41,24 @@ generic ONVIF `-1..1` units.
 ## Register it
 
 ```python
-# src/ptz_bridge/factory.py
-if camera.driver == "mycam":
+from ptz_bridge.registry import register
+
+
+@register("mycam")
+def build_mycam(camera):
     return MyCamBackend(camera.url, camera.username, camera.password)
 ```
+
+The built-in backends register themselves when `ptz_bridge.backend` is imported.
+For a third-party package, expose the builder as an entry point:
+
+```toml
+[project.entry-points."ptz_bridge.backends"]
+mycam = "mycam_plugin:build_mycam"
+```
+
+The registry is `ptz_bridge.registry`; `ptz_bridge.factory.build_backend` is a
+thin wrapper around `registry.create`.
 
 ## Configure it
 
