@@ -36,6 +36,9 @@ class CameraConfig:
     state_path: str | None = None
     manufacturer: str = "ptz-bridge"
     model: str = "ptz-bridge"
+    goolink_host: str | None = None
+    goolink_port: int = 30000
+    goolink_login_file: str | None = None
 
 
 @dataclass(slots=True)
@@ -56,6 +59,7 @@ def _camera_from_dict(name: str, data: dict) -> CameraConfig:
         password = os.environ.get(password_env)
     elif password_file:
         password = Path(password_file).read_text().strip()
+    goolink = data.get("goolink") or {}
     return CameraConfig(
         name=name,
         port=int(data["port"]),
@@ -72,6 +76,9 @@ def _camera_from_dict(name: str, data: dict) -> CameraConfig:
         state_path=data.get("state_path"),
         manufacturer=data.get("manufacturer", "ptz-bridge"),
         model=data.get("model", "ptz-bridge"),
+        goolink_host=goolink.get("host"),
+        goolink_port=int(goolink.get("port", 30000)),
+        goolink_login_file=goolink.get("login_file"),
     )
 
 

@@ -85,13 +85,8 @@ class CameraRuntime:
 
     async def media(self, operation: str, element, base: str) -> str:
         if operation in {"GetProfiles", "GetProfile"}:
-            zoom_absolute = ""
             zoom_continuous = ""
             if self.backend.capabilities.zoom:
-                zoom_absolute = (
-                    f"<tt:DefaultAbsoluteZoomPositionSpace>{ZOOM_POSITION}"
-                    "</tt:DefaultAbsoluteZoomPositionSpace>"
-                )
                 zoom_continuous = (
                     f"<tt:DefaultContinuousZoomVelocitySpace>{ZOOM_VELOCITY}"
                     "</tt:DefaultContinuousZoomVelocitySpace>"
@@ -114,7 +109,6 @@ class CameraRuntime:
                 f"<tt:PTZConfiguration token=\"{CONFIG}\">"
                 "<tt:Name>PTZ</tt:Name><tt:UseCount>1</tt:UseCount>"
                 f"<tt:NodeToken>{NODE}</tt:NodeToken>"
-                f"{zoom_absolute}"
                 f"<tt:DefaultRelativePanTiltTranslationSpace>{FOV}</tt:DefaultRelativePanTiltTranslationSpace>"
                 f"<tt:DefaultContinuousPanTiltVelocitySpace>{GENERIC_VELOCITY}</tt:DefaultContinuousPanTiltVelocitySpace>"
                 f"{zoom_continuous}"
