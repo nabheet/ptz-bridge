@@ -5,6 +5,7 @@ from aiohttp.test_utils import TestClient, TestServer
 
 from ptz_bridge.backend.fake import FakeBackend
 from ptz_bridge.config import CalibrationConfig, CameraConfig
+from ptz_bridge.models import Capabilities, PtzStatus
 from ptz_bridge.motion import Mover
 from ptz_bridge.onvif.server import CameraRuntime, make_app
 from ptz_bridge.presets import PresetManager
@@ -94,6 +95,34 @@ async def test_service_capabilities_advertise_move_status() -> None:
     assert response.status == 200
     assert 'MoveStatus="true"' in text
     assert 'StatusPosition="true"' in text
+
+
+@pytest.mark.asyncio
+async def test_status_emits_zero_position_without_readout() -> None:
+    class NoPositionBackend(FakeBackend):
+        capabilities = Capabilities(position=False)
+
+        async def get_status(self) -> PtzStatus:
+            return PtzStatus()
+
+    backend = NoPositionBackend()
+    mover = Mover(backend, CalibrationConfig(latency=0.0))
+    runtime = CameraRuntime(
+        CameraConfig(name="test", port=0),
+        backend,
+        mover,
+        PresetManager(backend, mover),
+    )
+    async with TestClient(TestServer(make_app(runtime))) as client:
+        response = await client.post(
+            "/onvif/ptz_service",
+            data=STATUS,
+            headers={"Content-Type": "application/soap+xml"},
+        )
+        text = await response.text()
+    assert response.status == 200
+    assert "<tt:Position>" in text
+    assert 'x="0.0" y="0.0"' in text
 
 
 @pytest.mark.asyncio
