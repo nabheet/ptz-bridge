@@ -1,0 +1,229 @@
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import struct
+from urllib.parse import urlparse
+
+from ..config import CameraConfig
+from ..models import Capabilities, Preset, PtzStatus
+from ..registry import register
+from .base import BackendError, Unsupported
+
+HEADER = struct.Struct("<BB2xII2xHI")
+LOGIN = 1000
+KEEPALIVE = 1006
+PTZ = 1400
+
+
+def sofia_hash(password: str) -> str:
+    """Xiongmai's obfuscated MD5 password hash."""
+    digest = hashlib.md5(password.encode()).digest()
+    alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+    return "".join(
+        alphabet[sum(pair) % 62]
+        for pair in zip(digest[::2], digest[1::2], strict=True)
+    )
+
+
+class DvripClient:
+    """Minimal async Xiongmai DVRIP (Sofia) client for PTZ."""
+
+    def __init__(self, host: str, port: int, username: str, password: str) -> None:
+        self.host = host
+        self.port = port
+        self.username = username
+        self.password = password
+        self.session = 0
+        self._number = 0
+        self._reader: asyncio.StreamReader | None = None
+        self._writer: asyncio.StreamWriter | None = None
+        self._lock = asyncio.Lock()
+        self._keepalive: asyncio.Task | None = None
+        self._alive_interval = 30.0
+
+    async def connect(self) -> None:
+        self._reader, self._writer = await asyncio.open_connection(
+            self.host, self.port
+        )
+        reply = await self._request(
+            LOGIN,
+            {
+                "EncryptType": "MD5",
+                "LoginType": "DVRIP-Web",
+                "PassWord": sofia_hash(self.password),
+                "UserName": self.username,
+            },
+        )
+        if reply.get("Ret") != 100:
+            raise BackendError(f"DVRIP login failed: {reply.get('Ret')}")
+        self.session = int(reply["SessionID"], 16)
+        self._alive_interval = max(5.0, float(reply.get("AliveInterval", 30)))
+        self._keepalive = asyncio.create_task(self._keepalive_loop())
+
+    async def close(self) -> None:
+        if self._keepalive:
+            self._keepalive.cancel()
+            self._keepalive = None
+        if self._writer:
+            self._writer.close()
+            await self._writer.wait_closed()
+            self._writer = None
+        self._reader = None
+        self.session = 0
+
+    async def _keepalive_loop(self) -> None:
+        try:
+            while True:
+                await asyncio.sleep(self._alive_interval)
+                await self._request(
+                    KEEPALIVE,
+                    {"Name": "KeepAlive", "SessionID": f"0x{self.session:08X}"},
+                )
+        except (asyncio.CancelledError, OSError, BackendError):
+            return
+
+    async def _request(self, message: int, payload: dict) -> dict:
+        async with self._lock:
+            return await self._request_locked(message, payload)
+
+    async def _request_locked(self, message: int, payload: dict) -> dict:
+        if self._reader is None or self._writer is None:
+            raise BackendError("DVRIP is not connected")
+        if message != LOGIN:
+            payload["SessionID"] = f"0x{self.session:08X}"
+        body = json.dumps(payload, separators=(",", ":")).encode()
+        self._number += 1
+        header = HEADER.pack(
+            255, 0, self.session, self._number, message, len(body) + 2
+        )
+        self._writer.write(header + body + b"\x0a\x00")
+        await self._writer.drain()
+        reply_header = await self._reader.readexactly(HEADER.size)
+        _, _, _, _, _, length = HEADER.unpack(reply_header)
+        data = await self._reader.readexactly(length)
+        if data.endswith(b"\x0a\x00"):
+            data = data[:-2]
+        try:
+            return json.loads(data)
+        except json.JSONDecodeError as error:
+            raise BackendError(f"DVRIP returned invalid JSON: {error}") from error
+
+    async def ptz(self, command: str, preset: int, step: int = 3) -> None:
+        reply = await self._request(
+            PTZ,
+            {
+                "Name": "OPPTZControl",
+                "OPPTZControl": {
+                    "Command": command,
+                    "Parameter": {
+                        "AUX": {"Number": 0, "Status": "On"},
+                        "Channel": 0,
+                        "MenuOpts": "Enter",
+                        "Pattern": "Start",
+                        "Preset": preset,
+                        "Step": step,
+                        "Tour": 0,
+                    },
+                },
+            },
+        )
+        if reply.get("Ret") != 100:
+            raise BackendError(f"DVRIP PTZ failed: {reply.get('Ret')}")
+
+    async def goto_preset(self, token: str) -> None:
+        await self.ptz("GotoPreset", int(token))
+
+
+class DvripBackend:
+    capabilities = Capabilities(
+        relative=False, absolute=False, presets=False, zoom=False, position=False
+    )
+
+    def __init__(self, client: DvripClient, step: int = 3) -> None:
+        self.client = client
+        self.step = step
+        self._direction: str | None = None
+        self._moving = False
+
+    async def start(self) -> None:
+        await self.client.connect()
+
+    async def close(self) -> None:
+        await self.client.close()
+
+    async def get_status(self) -> PtzStatus:
+        return PtzStatus(moving=self._moving)
+
+    async def continuous_move(self, vx: float, vy: float) -> None:
+        command = _direction(vx, vy)
+        if command is None:
+            await self.stop()
+            return
+        await self.client.ptz(command, preset=65535, step=self.step)
+        self._direction = command
+        self._moving = True
+
+    async def stop(self) -> None:
+        if self._direction is None:
+            return
+        await self.client.ptz(self._direction, preset=-1, step=self.step)
+        self._direction = None
+        self._moving = False
+
+    async def relative_move(self, dx: float, dy: float) -> None:
+        raise Unsupported("DVRIP has no relative move")
+
+    async def absolute_move(self, x: float, y: float) -> None:
+        raise Unsupported("DVRIP has no absolute move")
+
+    async def get_presets(self) -> list[Preset]:
+        return []
+
+    async def set_preset(self, name: str) -> str:
+        raise Unsupported("DVRIP presets are not managed by the bridge")
+
+    async def goto_preset(self, token: str) -> None:
+        await self.client.goto_preset(token)
+
+    async def remove_preset(self, token: str) -> None:
+        raise Unsupported("DVRIP presets are not managed by the bridge")
+
+
+def _direction(vx: float, vy: float) -> str | None:
+    if vx > 0.01 and vy > 0.01:
+        return "DirectionRightUp"
+    if vx < -0.01 and vy > 0.01:
+        return "DirectionLeftUp"
+    if vx > 0.01 and vy < -0.01:
+        return "DirectionRightDown"
+    if vx < -0.01 and vy < -0.01:
+        return "DirectionLeftDown"
+    if vx > 0.01:
+        return "DirectionRight"
+    if vx < -0.01:
+        return "DirectionLeft"
+    if vy > 0.01:
+        return "DirectionUp"
+    if vy < -0.01:
+        return "DirectionDown"
+    return None
+
+
+def _address(url: str) -> tuple[str, int]:
+    if "://" not in url:
+        url = f"dvrip://{url}"
+    parsed = urlparse(url)
+    if not parsed.hostname:
+        raise ValueError(f"invalid DVRIP url: {url}")
+    return parsed.hostname, parsed.port or 34567
+
+
+@register("dvrip")
+def build_dvrip(camera: CameraConfig) -> DvripBackend:
+    if not camera.username or not camera.password:
+        raise ValueError(f"{camera.name}: dvrip requires username and password")
+    host, port = _address(camera.url)
+    client = DvripClient(host, port, camera.username, camera.password)
+    return DvripBackend(client)
