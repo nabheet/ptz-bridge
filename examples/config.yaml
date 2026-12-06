@@ -1,0 +1,38 @@
+server:
+  host: 0.0.0.0
+
+cameras:
+  garage:
+    port: 8890
+    driver: onvif
+    url: http://192.168.1.50/onvif/device_service
+    ptz_url: http://192.168.1.50/onvif/ptz_service
+    profile: PROFILE_000
+    auth: none
+    capabilities:
+      relative: false
+      absolute: false
+      presets: false
+    calibration:
+      pan_seconds_per_fov: 1.0
+      tilt_seconds_per_fov: 1.0
+      pan_units_per_second: 0.25
+      tilt_units_per_second: 0.15
+    presets:
+      home:
+        pan: 0.5
+        tilt: -0.5
+
+  carport:
+    port: 8891
+    driver: foscam
+    url: http://192.168.1.51:88
+    username: admin
+    password_env: FOSCAM_PASSWORD
+    capabilities:
+      relative: false
+      absolute: false
+      presets: true
+    calibration:
+      pan_seconds_per_fov: 1.0
+      tilt_seconds_per_fov: 1.0

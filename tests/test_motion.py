@@ -1,0 +1,46 @@
+from __future__ import annotations
+
+import pytest
+
+from ptz_bridge.backend.fake import FakeBackend
+from ptz_bridge.config import CalibrationConfig
+from ptz_bridge.motion import Mover
+
+
+@pytest.mark.asyncio
+async def test_move_fov_pulses_and_stops() -> None:
+    backend = FakeBackend()
+    mover = Mover(
+        backend,
+        CalibrationConfig(
+            pan_seconds_per_fov=0.1,
+            tilt_seconds_per_fov=0.1,
+            latency=0.0,
+        ),
+    )
+
+    await mover.move_fov(0.5, 0.0)
+
+    assert ("continuous", 1.0, 0.0) in backend.calls
+    assert ("stop",) in backend.calls
+    assert mover.moving is False
+
+
+@pytest.mark.asyncio
+async def test_virtual_preset_recalls_position() -> None:
+    backend = FakeBackend()
+    backend.pan = 0.5
+    backend.tilt = -0.5
+    backend.capabilities.presets = False
+    mover = Mover(backend, CalibrationConfig(pan_seconds_per_fov=0.01, latency=0.0))
+    from ptz_bridge.presets import PresetManager
+
+    presets = PresetManager(
+        backend,
+        mover,
+        presets={"home": {"pan": 0.5, "tilt": -0.5}},
+    )
+
+    assert [preset.name for preset in await presets.get_presets()] == ["home"]
+    await presets.goto_preset("1")
+    assert backend.calls == []

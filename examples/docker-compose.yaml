@@ -1,0 +1,11 @@
+services:
+  ptz-bridge:
+    build: ..
+    restart: unless-stopped
+    environment:
+      FOSCAM_PASSWORD: ${FOSCAM_PASSWORD:?set FOSCAM_PASSWORD}
+    volumes:
+      - ./config.yaml:/config/config.yaml:ro
+    ports:
+      - "8890:8890"
+      - "8891:8891"

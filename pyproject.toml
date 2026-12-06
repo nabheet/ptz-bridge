@@ -1,0 +1,40 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ptz-bridge"
+version = "0.1.0"
+description = "ONVIF PTZ bridge for Frigate with pluggable camera backends"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Nabheet" }]
+keywords = ["frigate", "onvif", "ptz", "nvr", "home-assistant"]
+dependencies = [
+  "aiohttp>=3.9",
+  "httpx>=0.27",
+  "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+calibration = ["numpy>=1.26", "opencv-python-headless>=4.9"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.5"]
+
+[project.scripts]
+ptz-bridge = "ptz_bridge.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ptz_bridge"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
