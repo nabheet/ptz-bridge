@@ -74,11 +74,20 @@ class PresetManager:
         self._save()
         return token
 
+    def _find(self, token: str) -> VirtualPreset | None:
+        preset = self._virtual.get(token)
+        if preset is None:
+            preset = next(
+                (item for item in self._virtual.values() if item.name == token),
+                None,
+            )
+        return preset
+
     async def goto_preset(self, token: str) -> None:
         if self.backend.capabilities.presets:
             await self.backend.goto_preset(token)
             return
-        preset = self._virtual.get(token)
+        preset = self._find(token)
         if preset is None:
             raise BackendError(f"unknown preset {token}")
         await self.mover.move_to(
@@ -89,5 +98,7 @@ class PresetManager:
         if self.backend.capabilities.presets:
             await self.backend.remove_preset(token)
             return
-        self._virtual.pop(token, None)
-        self._save()
+        preset = self._find(token)
+        if preset is not None:
+            self._virtual.pop(preset.token, None)
+            self._save()
