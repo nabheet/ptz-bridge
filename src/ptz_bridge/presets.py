@@ -90,6 +90,9 @@ class PresetManager:
         preset = self._find(token)
         if preset is None:
             raise BackendError(f"unknown preset {token}")
+        if preset.name == "home" and not self.backend.capabilities.position:
+            await self.mover.move_home()
+            return
         await self.mover.move_to(
             PtzStatus(pan=preset.pan, tilt=preset.tilt, zoom=preset.zoom)
         )

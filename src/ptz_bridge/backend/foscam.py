@@ -79,12 +79,12 @@ class FoscamBackend:
         root = await self._cmd("getPTZPresetPointList")
         presets: list[Preset] = []
         for element in root.iter():
-            name = soap.local(element.tag)
-            if not name.startswith("preset") or element.text is None:
+            token = _preset_token(element.tag)
+            if token is None or element.text is None:
                 continue
-            token = name.removeprefix("preset")
-            if token.isdigit():
-                presets.append(Preset(token=token, name=element.text.strip()))
+            name = element.text.strip()
+            if name:
+                presets.append(Preset(token=token, name=name))
         return presets
 
     async def set_preset(self, name: str) -> str:
@@ -99,6 +99,16 @@ class FoscamBackend:
 
     async def remove_preset(self, token: str) -> None:
         await self._cmd("ptzDeletePresetPoint", point=token)
+
+
+def _preset_token(tag: str) -> str | None:
+    name = soap.local(tag)
+    for prefix in ("preset", "point"):
+        if name.startswith(prefix):
+            token = name.removeprefix(prefix)
+            if token.isdigit():
+                return token
+    return None
 
 
 def _direction(vx: float, vy: float) -> str | None:
