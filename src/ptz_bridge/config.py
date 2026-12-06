@@ -49,10 +49,13 @@ def _camera_from_dict(name: str, data: dict) -> CameraConfig:
     calibration = CalibrationConfig(**data.get("calibration", {}))
     password = data.get("password")
     password_env = data.get("password_env")
+    password_file = data.get("password_file")
     if password_env:
         import os
 
         password = os.environ.get(password_env)
+    elif password_file:
+        password = Path(password_file).read_text().strip()
     return CameraConfig(
         name=name,
         port=int(data["port"]),
