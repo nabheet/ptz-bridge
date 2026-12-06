@@ -148,10 +148,14 @@ class DvripBackend:
         self._moving = False
 
     async def start(self) -> None:
-        await self.client.connect()
+        return None
 
     async def close(self) -> None:
         await self.client.close()
+
+    async def _ensure_connected(self) -> None:
+        if self.client.session == 0:
+            await self.client.connect()
 
     async def get_status(self) -> PtzStatus:
         return PtzStatus(moving=self._moving)
@@ -161,6 +165,7 @@ class DvripBackend:
         if command is None:
             await self.stop()
             return
+        await self._ensure_connected()
         await self.client.ptz(command, preset=65535, step=self.step)
         self._direction = command
         self._moving = True
@@ -168,6 +173,7 @@ class DvripBackend:
     async def stop(self) -> None:
         if self._direction is None:
             return
+        await self._ensure_connected()
         await self.client.ptz(self._direction, preset=-1, step=self.step)
         self._direction = None
         self._moving = False
@@ -185,6 +191,7 @@ class DvripBackend:
         raise Unsupported("DVRIP presets are not managed by the bridge")
 
     async def goto_preset(self, token: str) -> None:
+        await self._ensure_connected()
         await self.client.goto_preset(token)
 
     async def remove_preset(self, token: str) -> None:
