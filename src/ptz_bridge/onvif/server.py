@@ -212,11 +212,18 @@ class CameraRuntime:
     async def _get_status(self) -> str:
         status = await self.backend.get_status()
         moving = "MOVING" if (self.mover.moving or status.moving) else "IDLE"
+        pan = status.pan
+        tilt = status.tilt
+        if not self.backend.capabilities.position:
+            # Clients such as Frigate seed relative moves from GetStatus.Position.
+            # Cameras without a real readout still need a position element.
+            pan = 0.0 if pan is None else pan
+            tilt = 0.0 if tilt is None else tilt
         position = ""
-        if status.pan is not None or status.tilt is not None:
+        if pan is not None or tilt is not None:
             position = (
                 "<tt:Position><tt:PanTilt "
-                f'x="{status.pan or 0.0}" y="{status.tilt or 0.0}" '
+                f'x="{pan or 0.0}" y="{tilt or 0.0}" '
                 f'space="{GENERIC_POSITION}"/>'
                 + (
                     f'<tt:Zoom x="{status.zoom or 0.0}" space="{ZOOM_POSITION}"/>'
