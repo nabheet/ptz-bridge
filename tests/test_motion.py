@@ -67,3 +67,76 @@ async def test_virtual_preset_recalls_position() -> None:
     await presets.goto_preset("1")
     await presets.goto_preset("home")
     assert backend.calls == []
+
+
+@pytest.mark.asyncio
+async def test_short_move_is_skipped_without_min_pulse() -> None:
+    backend = FakeBackend()
+    mover = Mover(
+        backend,
+        CalibrationConfig(
+            pan_seconds_per_fov=1.0,
+            latency=0.1,
+        ),
+    )
+
+    await mover.move_fov(0.05, 0.0)
+
+    assert backend.calls == []
+
+
+@pytest.mark.asyncio
+async def test_min_pulse_keeps_short_move() -> None:
+    backend = FakeBackend()
+    mover = Mover(
+        backend,
+        CalibrationConfig(
+            pan_seconds_per_fov=1.0,
+            latency=0.1,
+            min_pulse=0.06,
+        ),
+    )
+
+    await mover.move_fov(0.05, 0.0)
+
+    assert ("continuous", 1.0, 0.0) in backend.calls
+    assert ("stop",) in backend.calls
+
+
+@pytest.mark.asyncio
+async def test_invert_pan_flips_direction_and_keeps_home() -> None:
+    backend = FakeBackend()
+    backend.capabilities.position = False
+    mover = Mover(
+        backend,
+        CalibrationConfig(
+            pan_seconds_per_fov=0.1,
+            pan_units_per_second=0.25,
+            latency=0.0,
+            invert_pan=True,
+        ),
+    )
+
+    await mover.move_fov(0.5, 0.0)
+    assert ("continuous", -1.0, 0.0) in backend.calls
+
+    backend.calls.clear()
+    await mover.move_home()
+    assert ("continuous", 1.0, 0.0) in backend.calls
+
+
+@pytest.mark.asyncio
+async def test_invert_tilt_flips_direction() -> None:
+    backend = FakeBackend()
+    mover = Mover(
+        backend,
+        CalibrationConfig(
+            tilt_seconds_per_fov=0.1,
+            latency=0.0,
+            invert_tilt=True,
+        ),
+    )
+
+    await mover.move_fov(0.0, 0.5)
+
+    assert ("continuous", 0.0, -1.0) in backend.calls

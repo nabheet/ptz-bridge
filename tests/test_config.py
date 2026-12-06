@@ -69,3 +69,26 @@ def test_log_level_is_parsed(tmp_path: Path) -> None:
         "server:\n  log_level: debug\ncameras:\n  test:\n    port: 1\n"
     )
     assert load_config(path).log_level == "debug"
+
+
+def test_calibration_flags_are_parsed(tmp_path: Path) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        "\n".join(
+            [
+                "cameras:",
+                "  front_door:",
+                "    port: 8892",
+                "    driver: dvrip",
+                "    calibration:",
+                "      latency: 0.1",
+                "      min_pulse: 0.06",
+                "      invert_pan: true",
+            ]
+        )
+        + "\n"
+    )
+    calibration = load_config(path).cameras[0].calibration
+    assert calibration.min_pulse == 0.06
+    assert calibration.invert_pan is True
+    assert calibration.invert_tilt is False

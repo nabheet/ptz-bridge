@@ -35,11 +35,15 @@ Then:
 
 1. Set the bridge to `debug` and check that `FOV move` entries arrive when an
    object is in the required zone.
-2. If moves arrive but the image does not change, the pulse is too short. Lower
-   `calibration.latency` or increase the mover's minimum pulse.
-3. If the camera overshoots or oscillates, adjust
+2. If moves arrive but the image does not change, the pulse is too short. Set
+   `calibration.min_pulse` to the shortest pulse the camera reacts to
+   (0.05–0.1 s usually), or lower `calibration.latency`.
+3. If the camera moves the wrong way, set `calibration.invert_pan` or
+   `calibration.invert_tilt`. Fix this first: autotracking against an inverted
+   axis drives the object further away and keeps commanding the same direction.
+4. If the camera overshoots or oscillates, adjust
    `pan_seconds_per_fov` / `tilt_seconds_per_fov`.
-4. Cameras without position feedback are open-loop; expect approximate returns
+5. Cameras without position feedback are open-loop; expect approximate returns
    to `home`.
 
 ## Zoom does not work

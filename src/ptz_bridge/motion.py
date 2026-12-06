@@ -112,10 +112,19 @@ class Mover:
         await self.move_generic(target.pan - current.pan, target.tilt - current.tilt)
 
     async def _pulse(self, vx: float, vy: float, seconds: float) -> None:
-        seconds = max(0.0, seconds - self.calibration.latency)
         if seconds <= 0.01:
             trace(logger, "skip pulse vx=%.3f vy=%.3f seconds=%.3f", vx, vy, seconds)
             return
+        seconds = max(0.0, seconds - self.calibration.latency)
+        if self.calibration.min_pulse > 0.0:
+            seconds = max(seconds, self.calibration.min_pulse)
+        if seconds <= 0.01:
+            trace(logger, "skip pulse vx=%.3f vy=%.3f seconds=%.3f", vx, vy, seconds)
+            return
+        if self.calibration.invert_pan:
+            vx = -vx
+        if self.calibration.invert_tilt:
+            vy = -vy
         trace(logger, "pulse vx=%.3f vy=%.3f seconds=%.3f", vx, vy, seconds)
         await self._cancel()
         self._moving = True
