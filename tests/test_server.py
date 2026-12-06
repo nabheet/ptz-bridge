@@ -18,6 +18,11 @@ STATUS = """<?xml version="1.0"?><s:Envelope
  <GetStatus xmlns="http://www.onvif.org/ver20/ptz/wsdl">
  <ProfileToken>PROFILE_000</ProfileToken></GetStatus></s:Body></s:Envelope>"""
 
+CAPABILITIES = """<?xml version="1.0"?><s:Envelope
+ xmlns:s="http://www.w3.org/2003/05/soap-envelope"><s:Body>
+ <GetServiceCapabilities
+ xmlns="http://www.onvif.org/ver20/ptz/wsdl"/></s:Body></s:Envelope>"""
+
 RELATIVE = """<?xml version="1.0"?><s:Envelope
  xmlns:s="http://www.w3.org/2003/05/soap-envelope"><s:Body>
  <RelativeMove xmlns="http://www.onvif.org/ver20/ptz/wsdl"
@@ -74,6 +79,21 @@ async def test_relative_move_reaches_backend() -> None:
         )
     assert response.status == 200
     assert ("continuous", 1.0, 0.0) in backend.calls
+
+
+@pytest.mark.asyncio
+async def test_service_capabilities_advertise_move_status() -> None:
+    runtime, _ = make_runtime()
+    async with TestClient(TestServer(make_app(runtime))) as client:
+        response = await client.post(
+            "/onvif/ptz_service",
+            data=CAPABILITIES,
+            headers={"Content-Type": "application/soap+xml"},
+        )
+        text = await response.text()
+    assert response.status == 200
+    assert 'MoveStatus="true"' in text
+    assert 'StatusPosition="true"' in text
 
 
 @pytest.mark.asyncio

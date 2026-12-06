@@ -147,7 +147,8 @@ class CameraRuntime:
         if operation == "GetServiceCapabilities":
             return (
                 "<tptz:GetServiceCapabilitiesResponse>"
-                '<tptz:Capabilities MaxPresets="32" EFlip="false" Reverse="false"/>'
+                '<tptz:Capabilities MaxPresets="32" EFlip="false" Reverse="false" '
+                'MoveStatus="true" StatusPosition="true"/>'
                 "</tptz:GetServiceCapabilitiesResponse>"
             )
         if operation == "GetStatus":
