@@ -9,8 +9,10 @@ from xml.sax.saxutils import escape
 
 import httpx
 
+from ..config import CameraConfig
 from ..models import Capabilities, Preset, PtzStatus
 from ..onvif import soap
+from ..registry import register
 from .base import BackendError
 
 WSSE = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd"
@@ -243,3 +245,16 @@ def _float(value: str | None) -> float | None:
         return float(value)
     except ValueError:
         return None
+
+
+@register("onvif")
+def build_onvif(camera: CameraConfig) -> OnvifBackend:
+    return OnvifBackend(
+        url=camera.url,
+        ptz_url=camera.ptz_url,
+        profile=camera.profile,
+        username=camera.username,
+        password=camera.password,
+        auth=camera.auth,
+        capabilities=camera.capabilities,
+    )

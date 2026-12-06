@@ -4,8 +4,10 @@ import xml.etree.ElementTree as ET
 
 import httpx
 
+from ..config import CameraConfig
 from ..models import Capabilities, Preset, PtzStatus
 from ..onvif import soap
+from ..registry import register
 from .base import BackendError
 
 
@@ -117,3 +119,10 @@ def _direction(vx: float, vy: float) -> str | None:
     if vy < -0.01:
         return "ptzMoveDown"
     return None
+
+
+@register("foscam")
+def build_foscam(camera: CameraConfig) -> FoscamBackend:
+    if not camera.username or not camera.password:
+        raise ValueError(f"{camera.name}: foscam requires username and password")
+    return FoscamBackend(camera.url, camera.username, camera.password)
