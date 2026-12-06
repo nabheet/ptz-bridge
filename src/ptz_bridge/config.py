@@ -44,7 +44,7 @@ class CameraConfig:
 @dataclass(slots=True)
 class ServerConfig:
     host: str = "0.0.0.0"
-    log_level: str = "INFO"
+    log_level: str | None = None
     cameras: list[CameraConfig] = field(default_factory=list)
 
 
@@ -92,6 +92,6 @@ def load_config(path: str | Path) -> ServerConfig:
     ]
     return ServerConfig(
         host=server.get("host", "0.0.0.0"),
-        log_level=server.get("log_level", "INFO"),
+        log_level=server.get("log_level"),
         cameras=cameras,
     )
