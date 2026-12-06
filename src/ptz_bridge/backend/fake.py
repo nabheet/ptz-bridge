@@ -31,6 +31,13 @@ class FakeBackend:
         self.calls.append(("continuous", vx, vy))
         self.moving = True
 
+    async def continuous_zoom(self, vz: float) -> None:
+        self.calls.append(("zoom", vz))
+        self.moving = True
+
+    async def absolute_zoom(self, z: float) -> None:
+        self.calls.append(("absolute_zoom", z))
+
     async def stop(self) -> None:
         self.calls.append(("stop",))
         self.moving = False

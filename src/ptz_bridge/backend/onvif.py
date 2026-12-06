@@ -21,6 +21,8 @@ PASSWORD_DIGEST = (
     "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-username-token-profile-1.0#PasswordDigest"
 )
 BASE64 = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-soap-message-security-1.0#Base64Binary"
+ZOOM_VELOCITY = "http://www.onvif.org/ver10/tptz/ZoomSpaces/ZoomGenericSpeedSpace"
+ZOOM_POSITION = "http://www.onvif.org/ver10/tptz/ZoomSpaces/PositionGenericSpace"
 
 
 class OnvifBackend:
@@ -143,6 +145,30 @@ class OnvifBackend:
                 "ContinuousMove",
             ),
             "http://www.onvif.org/ver20/ptz/wsdl/ContinuousMove",
+        )
+
+    async def continuous_zoom(self, vz: float) -> None:
+        await self._post(
+            self.ptz_url,
+            self._ptz(
+                f"<tptz:ProfileToken>{escape(self.profile)}</tptz:ProfileToken>"
+                f'<tptz:Velocity><tt:Zoom x="{vz}" space="{ZOOM_VELOCITY}"/>'
+                "</tptz:Velocity>",
+                "ContinuousMove",
+            ),
+            "http://www.onvif.org/ver20/ptz/wsdl/ContinuousMove",
+        )
+
+    async def absolute_zoom(self, z: float) -> None:
+        await self._post(
+            self.ptz_url,
+            self._ptz(
+                f"<tptz:ProfileToken>{escape(self.profile)}</tptz:ProfileToken>"
+                f'<tptz:Position><tt:Zoom x="{z}" space="{ZOOM_POSITION}"/>'
+                "</tptz:Position>",
+                "AbsoluteMove",
+            ),
+            "http://www.onvif.org/ver20/ptz/wsdl/AbsoluteMove",
         )
 
     async def stop(self) -> None:
