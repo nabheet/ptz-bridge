@@ -85,11 +85,14 @@ class CameraRuntime:
 
     async def media(self, operation: str, element, base: str) -> str:
         if operation in {"GetProfiles", "GetProfile"}:
-            zoom_config = ""
+            zoom_absolute = ""
+            zoom_continuous = ""
             if self.backend.capabilities.zoom:
-                zoom_config = (
+                zoom_absolute = (
                     f"<tt:DefaultAbsoluteZoomPositionSpace>{ZOOM_POSITION}"
                     "</tt:DefaultAbsoluteZoomPositionSpace>"
+                )
+                zoom_continuous = (
                     f"<tt:DefaultContinuousZoomVelocitySpace>{ZOOM_VELOCITY}"
                     "</tt:DefaultContinuousZoomVelocitySpace>"
                 )
@@ -111,9 +114,10 @@ class CameraRuntime:
                 f"<tt:PTZConfiguration token=\"{CONFIG}\">"
                 "<tt:Name>PTZ</tt:Name><tt:UseCount>1</tt:UseCount>"
                 f"<tt:NodeToken>{NODE}</tt:NodeToken>"
+                f"{zoom_absolute}"
                 f"<tt:DefaultRelativePanTiltTranslationSpace>{FOV}</tt:DefaultRelativePanTiltTranslationSpace>"
                 f"<tt:DefaultContinuousPanTiltVelocitySpace>{GENERIC_VELOCITY}</tt:DefaultContinuousPanTiltVelocitySpace>"
-                f"{zoom_config}"
+                f"{zoom_continuous}"
                 "<tt:DefaultPTZSpeed><tt:PanTilt x=\"0.5\" y=\"0.5\" space=\""
                 f"{GENERIC_SPEED}\"/><tt:Zoom x=\"0.5\" space=\"{ZOOM_SPEED}\"/>"
                 "</tt:DefaultPTZSpeed>"
@@ -480,14 +484,20 @@ def _get_nodes(zoom: bool) -> str:
 
 
 def _get_configurations(zoom: bool) -> str:
-    zoom_config = ""
+    zoom_absolute = ""
+    zoom_relative = ""
+    zoom_continuous = ""
     zoom_limits = ""
     if zoom:
-        zoom_config = (
+        zoom_absolute = (
             f"<tt:DefaultAbsoluteZoomPositionSpace>{ZOOM_POSITION}"
             "</tt:DefaultAbsoluteZoomPositionSpace>"
+        )
+        zoom_relative = (
             f"<tt:DefaultRelativeZoomTranslationSpace>{ZOOM_POSITION}"
             "</tt:DefaultRelativeZoomTranslationSpace>"
+        )
+        zoom_continuous = (
             f"<tt:DefaultContinuousZoomVelocitySpace>{ZOOM_VELOCITY}"
             "</tt:DefaultContinuousZoomVelocitySpace>"
         )
@@ -503,9 +513,11 @@ def _get_configurations(zoom: bool) -> str:
         "<tt:Name>PTZ</tt:Name><tt:UseCount>1</tt:UseCount>"
         f"<tt:NodeToken>{NODE}</tt:NodeToken>"
         f"<tt:DefaultAbsolutePantTiltPositionSpace>{GENERIC_POSITION}</tt:DefaultAbsolutePantTiltPositionSpace>"
-        f"{zoom_config}"
+        f"{zoom_absolute}"
         f"<tt:DefaultRelativePanTiltTranslationSpace>{FOV}</tt:DefaultRelativePanTiltTranslationSpace>"
+        f"{zoom_relative}"
         f"<tt:DefaultContinuousPanTiltVelocitySpace>{GENERIC_VELOCITY}</tt:DefaultContinuousPanTiltVelocitySpace>"
+        f"{zoom_continuous}"
         "<tt:DefaultPTZSpeed><tt:PanTilt x=\"0.5\" y=\"0.5\" space=\""
         f"{GENERIC_SPEED}\"/><tt:Zoom x=\"0.5\" space=\"{ZOOM_SPEED}\"/></tt:DefaultPTZSpeed>"
         "<tt:DefaultPTZTimeout>PT5S</tt:DefaultPTZTimeout>"
@@ -520,17 +532,23 @@ def _get_configurations(zoom: bool) -> str:
 
 
 def _get_configuration_options(zoom: bool) -> str:
-    zoom_spaces = ""
+    zoom_absolute = ""
+    zoom_relative = ""
+    zoom_continuous = ""
     if zoom:
-        zoom_spaces = (
+        zoom_absolute = (
             "<tt:AbsoluteZoomPositionSpace>"
             f"<tt:URI>{ZOOM_POSITION}</tt:URI>"
             "<tt:XRange><tt:Min>0.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>"
             "</tt:AbsoluteZoomPositionSpace>"
+        )
+        zoom_relative = (
             "<tt:RelativeZoomTranslationSpace>"
             f"<tt:URI>{ZOOM_POSITION}</tt:URI>"
             "<tt:XRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>"
             "</tt:RelativeZoomTranslationSpace>"
+        )
+        zoom_continuous = (
             "<tt:ContinuousZoomVelocitySpace>"
             f"<tt:URI>{ZOOM_VELOCITY}</tt:URI>"
             "<tt:XRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>"
@@ -539,11 +557,13 @@ def _get_configuration_options(zoom: bool) -> str:
     return (
         "<tptz:GetConfigurationOptionsResponse><tptz:PTZConfigurationOptions>"
         "<tt:Spaces>"
-        f"{zoom_spaces}"
+        f"{zoom_absolute}"
         f"<tt:RelativePanTiltTranslationSpace><tt:URI>{FOV}</tt:URI>"
         "<tt:XRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>"
         "<tt:YRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:YRange>"
         "</tt:RelativePanTiltTranslationSpace>"
+        f"{zoom_relative}"
+        f"{zoom_continuous}"
         "</tt:Spaces>"
         "<tt:PTZTimeout><tt:Min>PT1S</tt:Min><tt:Max>PT60S</tt:Max></tt:PTZTimeout>"
         "</tptz:PTZConfigurationOptions></tptz:GetConfigurationOptionsResponse>"
