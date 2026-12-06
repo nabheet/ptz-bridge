@@ -3,13 +3,17 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import struct
 from urllib.parse import urlparse
 
 from ..config import CameraConfig
+from ..logging import trace
 from ..models import Capabilities, Preset, PtzStatus
 from ..registry import register
 from .base import BackendError, Unsupported
+
+logger = logging.getLogger(__name__)
 
 HEADER = struct.Struct("<BB2xII2xHI")
 LOGIN = 1000
@@ -60,6 +64,7 @@ class DvripClient:
             raise BackendError(f"DVRIP login failed: {reply.get('Ret')}")
         self.session = int(reply["SessionID"], 16)
         self._alive_interval = max(5.0, float(reply.get("AliveInterval", 30)))
+        logger.info("DVRIP connected to %s:%d", self.host, self.port)
         self._keepalive = asyncio.create_task(self._keepalive_loop())
 
     async def close(self) -> None:
@@ -77,6 +82,7 @@ class DvripClient:
         try:
             while True:
                 await asyncio.sleep(self._alive_interval)
+                trace(logger, "DVRIP keepalive")
                 await self._request(
                     KEEPALIVE,
                     {"Name": "KeepAlive", "SessionID": f"0x{self.session:08X}"},
@@ -111,6 +117,7 @@ class DvripClient:
             raise BackendError(f"DVRIP returned invalid JSON: {error}") from error
 
     async def ptz(self, command: str, preset: int, step: int = 3) -> None:
+        logger.debug("DVRIP PTZ %s preset=%s step=%s", command, preset, step)
         reply = await self._request(
             PTZ,
             {
@@ -130,6 +137,7 @@ class DvripClient:
             },
         )
         if reply.get("Ret") != 100:
+            logger.warning("DVRIP PTZ %s failed: %s", command, reply.get("Ret"))
             raise BackendError(f"DVRIP PTZ failed: {reply.get('Ret')}")
 
     async def goto_preset(self, token: str) -> None:

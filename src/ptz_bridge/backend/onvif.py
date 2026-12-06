@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import logging
 import os
 import xml.etree.ElementTree as ET
 from datetime import UTC, datetime
@@ -10,11 +11,14 @@ from xml.sax.saxutils import escape
 import httpx
 
 from ..config import CameraConfig
+from ..logging import trace
 from ..models import Capabilities, Preset, PtzStatus
 from ..onvif import soap
 from ..registry import register
 from .base import BackendError
 from .goolink import GoolinkClient
+
+logger = logging.getLogger(__name__)
 
 WSSE = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd"
 WSU = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd"
@@ -90,7 +94,9 @@ class OnvifBackend:
             content=soap.envelope(inner, header),
             headers={"Content-Type": content_type},
         )
+        trace(logger, "ONVIF %s %s -> %d", action, url, response.status_code)
         if response.status_code >= 400:
+            logger.warning("ONVIF %s failed with HTTP %d", action, response.status_code)
             raise BackendError(f"ONVIF HTTP {response.status_code}: {response.text[:200]}")
         try:
             return ET.fromstring(response.content)
@@ -155,6 +161,7 @@ class OnvifBackend:
     async def continuous_zoom(self, vz: float) -> None:
         if self.goolink is None:
             raise BackendError("GooLink zoom is not configured")
+        logger.debug("GooLink zoom velocity %.3f", vz)
         await self.goolink.start_zoom(vz)
 
     async def absolute_zoom(self, z: float) -> None:

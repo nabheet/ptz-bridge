@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import warnings
 from collections.abc import Callable
 from importlib.metadata import entry_points
@@ -8,6 +9,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from .backend.base import Backend
     from .config import CameraConfig
+
+logger = logging.getLogger(__name__)
 
 BackendBuilder = Callable[["CameraConfig"], "Backend"]
 
@@ -28,6 +31,7 @@ def register(
 
     def decorate(func: BackendBuilder) -> BackendBuilder:
         _REGISTRY[driver] = func
+        logger.debug("registered backend driver %r", driver)
         return func
 
     if builder is not None:

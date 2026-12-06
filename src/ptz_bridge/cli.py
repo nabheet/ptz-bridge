@@ -2,9 +2,14 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import logging
 
+from . import __version__
 from .config import load_config
+from .logging import configure_logging
 from .onvif.server import Bridge
+
+logger = logging.getLogger(__name__)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -13,18 +18,37 @@ def main(argv: list[str] | None = None) -> None:
 
     serve = sub.add_parser("serve", help="run the bridge")
     serve.add_argument("-c", "--config", required=True)
+    serve.add_argument(
+        "--log-level",
+        choices=("critical", "error", "warning", "info", "debug", "trace"),
+        help="override the configured log level",
+    )
 
     check = sub.add_parser("check", help="validate and print the config")
     check.add_argument("-c", "--config", required=True)
+    check.add_argument(
+        "--log-level",
+        choices=("critical", "error", "warning", "info", "debug", "trace"),
+        help="override the configured log level",
+    )
 
     args = parser.parse_args(argv)
+    config = load_config(args.config)
+    configure_logging(args.log_level or config.log_level)
+
     if args.command == "check":
-        config = load_config(args.config)
         for camera in config.cameras:
-            print(f"{camera.name}: {camera.driver} port={camera.port} url={camera.url}")
+            print(
+                f"{camera.name}: driver={camera.driver} port={camera.port} "
+                f"zoom={'yes' if camera.capabilities.zoom else 'no'}"
+            )
         return
 
-    config = load_config(args.config)
+    logger.info(
+        "starting ptz-bridge %s with %d camera(s)",
+        __version__,
+        len(config.cameras),
+    )
     try:
         asyncio.run(Bridge(config).run_forever())
     except KeyboardInterrupt:

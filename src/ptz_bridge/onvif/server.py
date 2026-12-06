@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 from datetime import UTC, datetime
 from xml.sax.saxutils import escape
@@ -10,9 +11,12 @@ from aiohttp import web
 from .. import __version__
 from ..backend.base import Backend, BackendError, Unsupported
 from ..config import CameraConfig, ServerConfig
+from ..logging import trace
 from ..motion import Mover
 from ..presets import PresetManager
 from . import soap
+
+logger = logging.getLogger(__name__)
 
 FOV = "http://www.onvif.org/ver10/tptz/PanTiltSpaces/TranslationSpaceFov"
 GENERIC_TRANSLATION = "http://www.onvif.org/ver10/tptz/PanTiltSpaces/TranslationGenericSpace"
@@ -145,6 +149,7 @@ class CameraRuntime:
         raise Unsupported(f"media operation {operation} is not supported")
 
     async def ptz(self, operation: str, element) -> str:
+        logger.debug("PTZ %s", operation)
         if operation == "GetNodes":
             return _get_nodes(self.backend.capabilities.zoom)
         if operation == "GetConfigurations":
@@ -169,8 +174,15 @@ class CameraRuntime:
                 await self.mover.stop()
             else:
                 if pan_tilt is not None:
+                    logger.debug(
+                        "continuous move pan=%.3f tilt=%.3f timeout=%s",
+                        pan_tilt[0],
+                        pan_tilt[1],
+                        timeout,
+                    )
                     await self.mover.continuous(pan_tilt[0], pan_tilt[1], timeout)
                 if zoom is not None:
+                    logger.debug("continuous zoom %.3f", zoom)
                     await self._continuous_zoom(zoom)
             return "<tptz:ContinuousMoveResponse/>"
         if operation == "RelativeMove":
@@ -228,6 +240,14 @@ class CameraRuntime:
 
     async def _get_status(self) -> str:
         status = await self.backend.get_status()
+        trace(
+            logger,
+            "status pan=%s tilt=%s zoom=%s moving=%s",
+            status.pan,
+            status.tilt,
+            status.zoom,
+            status.moving,
+        )
         moving = "MOVING" if (self.mover.moving or status.moving) else "IDLE"
         pan = status.pan
         tilt = status.tilt
@@ -296,6 +316,7 @@ def make_app(runtime: CameraRuntime) -> web.Application:
     async def handle(request: web.Request) -> web.StreamResponse:
         try:
             operation, element = soap.parse(await request.read())
+            logger.debug("SOAP %s %s", operation, request.path)
             base = f"{request.scheme}://{request.host}"
             if request.path.endswith("device_service"):
                 inner = await runtime.device(operation, element, base)
@@ -310,6 +331,7 @@ def make_app(runtime: CameraRuntime) -> web.Application:
                 content_type="application/soap+xml",
             )
         except Exception as exc:  # noqa: BLE001
+            logger.warning("SOAP request failed: %s", exc)
             return web.Response(
                 status=500,
                 body=soap.fault(str(exc)),
@@ -347,8 +369,16 @@ class Bridge:
             await site.start()
             self._runners.append(runner)
             self._backends.append(backend)
+            logger.info(
+                "camera %s listening on %s:%d driver=%s",
+                camera.name,
+                self.config.host,
+                camera.port,
+                camera.driver,
+            )
 
     async def close(self) -> None:
+        logger.info("stopping ptz-bridge")
         for runner in self._runners:
             await runner.cleanup()
         for backend in self._backends:

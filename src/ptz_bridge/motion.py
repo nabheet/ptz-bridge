@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import math
 
 from .backend.base import Backend, Unsupported
 from .config import CalibrationConfig
+from .logging import trace
 from .models import PtzStatus
+
+logger = logging.getLogger(__name__)
 
 
 class Mover:
@@ -30,6 +34,7 @@ class Mover:
         return self._moving
 
     async def continuous(self, vx: float, vy: float, timeout: float | None = None) -> None:
+        logger.debug("continuous move vx=%.3f vy=%.3f timeout=%s", vx, vy, timeout)
         await self._cancel()
         self._moving = True
         await self.backend.continuous_move(vx, vy)
@@ -43,6 +48,7 @@ class Mover:
         """Move by FOV units. 1.0 means half a frame."""
         if math.isclose(dx, 0.0, abs_tol=1e-6) and math.isclose(dy, 0.0, abs_tol=1e-6):
             return
+        logger.debug("FOV move dx=%.4f dy=%.4f", dx, dy)
         async with self._lock:
             if abs(dx) > 1e-6:
                 await self._pulse(
@@ -63,6 +69,7 @@ class Mover:
         """Move by generic ONVIF units (-1..1)."""
         if math.isclose(dx, 0.0, abs_tol=1e-6) and math.isclose(dy, 0.0, abs_tol=1e-6):
             return
+        logger.debug("generic move dx=%.4f dy=%.4f", dx, dy)
         async with self._lock:
             if abs(dx) > 1e-6:
                 await self._pulse(
@@ -93,6 +100,7 @@ class Mover:
                 self._home = (0.0, 0.0)
         dx = -self._pan_seconds * self.calibration.pan_units_per_second
         dy = -self._tilt_seconds * self.calibration.tilt_units_per_second
+        logger.debug("returning home dx=%.4f dy=%.4f", dx, dy)
         await self.move_generic(dx, dy)
 
     async def move_to(self, target: PtzStatus) -> None:
@@ -106,7 +114,9 @@ class Mover:
     async def _pulse(self, vx: float, vy: float, seconds: float) -> None:
         seconds = max(0.0, seconds - self.calibration.latency)
         if seconds <= 0.01:
+            trace(logger, "skip pulse vx=%.3f vy=%.3f seconds=%.3f", vx, vy, seconds)
             return
+        trace(logger, "pulse vx=%.3f vy=%.3f seconds=%.3f", vx, vy, seconds)
         await self._cancel()
         self._moving = True
         await self.backend.continuous_move(vx, vy)

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import xml.etree.ElementTree as ET
 
 import httpx
@@ -9,6 +10,8 @@ from ..models import Capabilities, Preset, PtzStatus
 from ..onvif import soap
 from ..registry import register
 from .base import BackendError
+
+logger = logging.getLogger(__name__)
 
 
 class FoscamBackend:
@@ -40,6 +43,7 @@ class FoscamBackend:
         await self._client.aclose()
 
     async def _cmd(self, cmd: str, **params: str) -> ET.Element:
+        logger.debug("Foscam %s", cmd)
         query = {
             "usr": self.username,
             "pwd": self.password,
@@ -51,6 +55,7 @@ class FoscamBackend:
         root = ET.fromstring(response.content)
         result = soap.child_text(root, "result")
         if result != "0":
+            logger.warning("Foscam %s failed: result=%s", cmd, result)
             raise BackendError(f"Foscam {cmd} failed: result={result}")
         return root
 

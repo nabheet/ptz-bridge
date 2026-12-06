@@ -61,3 +61,11 @@ def test_goolink_config_is_parsed(tmp_path: Path) -> None:
     assert camera.goolink_host == "192.0.2.10"
     assert camera.goolink_port == 30000
     assert camera.goolink_login_file == "/run/secrets/GOOLINK_LOGIN"
+
+
+def test_log_level_is_parsed(tmp_path: Path) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        "server:\n  log_level: debug\ncameras:\n  test:\n    port: 1\n"
+    )
+    assert load_config(path).log_level == "debug"

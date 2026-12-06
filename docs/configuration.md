@@ -1,0 +1,143 @@
+# Configuration
+
+`ptz-bridge` reads one YAML file. `ptz-bridge serve -c config.yaml` runs it;
+`ptz-bridge check -c config.yaml` validates and prints the cameras without
+starting servers.
+
+## Server
+
+```yaml
+server:
+  host: 0.0.0.0
+  log_level: info
+```
+
+| Key | Default | Description |
+|---|---|---|
+| `host` | `0.0.0.0` | address the ONVIF servers listen on |
+| `log_level` | `info` | `error`, `warning`, `info`, `debug`, or `trace` |
+
+## Camera
+
+```yaml
+cameras:
+  garage:
+    port: 8890
+    driver: onvif
+    url: http://192.0.2.10/onvif/device_service
+    ptz_url: http://192.0.2.10/onvif/ptz_service
+    profile: PROFILE_000
+    auth: none
+    capabilities:
+      relative: false
+      absolute: false
+      presets: false
+      position: false
+      zoom: true
+    calibration:
+      pan_seconds_per_fov: 1.25
+      tilt_seconds_per_fov: 1.5
+      pan_units_per_second: 0.2
+      tilt_units_per_second: 0.15
+      latency: 0.1
+    presets:
+      home:
+        pan: 0.5
+        tilt: -0.5
+    state_path: /state/garage.json
+```
+
+| Key | Required | Description |
+|---|---|---|
+| `port` | yes | ONVIF server port for this camera |
+| `driver` | no | `onvif` (default), `foscam`, or `dvrip` |
+| `url` | yes | camera endpoint; driver-specific |
+| `ptz_url` | no | ONVIF PTZ endpoint when it differs from `url` |
+| `profile` | no | ONVIF media profile token |
+| `username` | no | camera username |
+| `password` | no | camera password; prefer `password_env` or `password_file` |
+| `password_env` | no | environment variable containing the password |
+| `password_file` | no | file containing the password, e.g. a Docker secret |
+| `auth` | no | `none`, `digest`, or `wsse` |
+| `capabilities` | no | what the backend can do; see below |
+| `calibration` | no | timing used to translate FOV moves into pulses |
+| `presets` | no | initial virtual presets |
+| `state_path` | no | JSON file for virtual presets |
+| `manufacturer` / `model` | no | values returned by `GetDeviceInformation` |
+
+### Capabilities
+
+```yaml
+capabilities:
+  relative: false
+  absolute: false
+  presets: false
+  position: false
+  zoom: false
+```
+
+- `relative` / `absolute`: backend supports native relative/absolute moves.
+- `presets`: the camera has real presets; otherwise the bridge stores virtual ones.
+- `position`: the camera reports a real pan/tilt position.
+- `zoom`: the bridge advertises zoom and forwards zoom commands.
+
+For cameras without `position`, the bridge still returns a zero position so
+Frigate can initialize relative moves, and `home` is tracked in memory.
+
+### Calibration
+
+| Key | Meaning |
+|---|---|
+| `pan_seconds_per_fov` | seconds of pan movement per 1.0 FOV unit |
+| `tilt_seconds_per_fov` | seconds of tilt movement per 1.0 FOV unit |
+| `pan_units_per_second` | generic units per second of pan |
+| `tilt_units_per_second` | generic units per second of tilt |
+| `latency` | seconds subtracted from each pulse for command latency |
+
+Small FOV corrections can become too short for a camera to move. Lower
+`latency` or add a minimum pulse in the mover when tuning autotracking.
+
+## Drivers
+
+### `onvif`
+
+Generic ONVIF PTZ. Use `ptz_url` when the camera serves PTZ on a different path.
+
+### `foscam`
+
+Foscam CGI PTZ. `url` is the camera base URL (for example
+`http://192.0.2.20:88`). Requires `username` and `password`/`password_file`.
+Presets are real camera presets when available.
+
+### `dvrip`
+
+Xiongmai DVRIP/Sofia on TCP 34567. `url` may be `dvrip://192.0.2.30:34567` or
+just the host. Directional moves are start/stop commands; the bridge pulses
+them for relative FOV moves.
+
+## GooLink zoom
+
+Some cameras expose a working zoom only through their vendor P2P channel, even
+though ONVIF advertises a stub. For those, keep pan/tilt on ONVIF and add a
+GooLink zoom endpoint:
+
+```yaml
+cameras:
+  garage:
+    driver: onvif
+    # ...
+    goolink:
+      host: 192.0.2.10
+      port: 30000
+      login_file: /run/secrets/GOOLINK_LOGIN
+```
+
+`login_file` is a Docker secret containing the GooLink login frame captured
+from the vendor app. The bridge only sends zoom steps; it never logs the frame.
+If the camera password changes, re-capture and update the secret.
+
+## Security
+
+- Keep passwords in environment variables or files, never in committed YAML.
+- The bridge speaks plain HTTP and is intended for a trusted LAN.
+- Do not expose the bridge or its ports to the internet.
