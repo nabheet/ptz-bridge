@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from .backend.base import Backend, BackendError, Unsupported
 from .models import Preset, PtzStatus
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(slots=True)
@@ -72,6 +75,13 @@ class PresetManager:
             raise Unsupported("camera does not report a position; use a configured preset")
         token = self._add(name, status.pan, status.tilt, status.zoom)
         self._save()
+        logger.debug(
+            "saved preset %s token=%s pan=%s tilt=%s",
+            name,
+            token,
+            status.pan,
+            status.tilt,
+        )
         return token
 
     def _find(self, token: str) -> VirtualPreset | None:
@@ -84,6 +94,7 @@ class PresetManager:
         return preset
 
     async def goto_preset(self, token: str) -> None:
+        logger.debug("goto preset %s", token)
         if self.backend.capabilities.presets:
             await self.backend.goto_preset(token)
             return
@@ -98,6 +109,7 @@ class PresetManager:
         )
 
     async def remove_preset(self, token: str) -> None:
+        logger.debug("remove preset %s", token)
         if self.backend.capabilities.presets:
             await self.backend.remove_preset(token)
             return

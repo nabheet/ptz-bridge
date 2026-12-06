@@ -44,6 +44,7 @@ class CameraConfig:
 @dataclass(slots=True)
 class ServerConfig:
     host: str = "0.0.0.0"
+    log_level: str = "INFO"
     cameras: list[CameraConfig] = field(default_factory=list)
 
 
@@ -89,4 +90,8 @@ def load_config(path: str | Path) -> ServerConfig:
         _camera_from_dict(name, data)
         for name, data in (raw.get("cameras") or {}).items()
     ]
-    return ServerConfig(host=server.get("host", "0.0.0.0"), cameras=cameras)
+    return ServerConfig(
+        host=server.get("host", "0.0.0.0"),
+        log_level=server.get("log_level", "INFO"),
+        cameras=cameras,
+    )

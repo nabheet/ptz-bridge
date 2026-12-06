@@ -38,17 +38,21 @@ Frigate needs no patches and no plugins (it has no plugin system). Point its
 |---|---|---|---|
 | `onvif` | generic ONVIF, Xiongmai, Fullhan, Tapo, Dahua | continuous / relative / absolute | pass-through |
 | `foscam` | Foscam CGI (`CGIProxy.fcgi`) | continuous | real or virtual |
+| `dvrip` | Xiongmai DVRIP/Sofia on TCP 34567 | start/stop pulses | virtual |
 | `fake` | tests | simulated | virtual |
 
 Backends are small classes. Adding a camera protocol means adding one backend,
 not touching the ONVIF server.
 
+Some cameras expose a working digital zoom only through their vendor P2P
+channel. The `onvif` backend can optionally send GooLink zoom steps while
+leaving pan/tilt on ONVIF. See [configuration](docs/configuration.md#goolink-zoom).
+
 ## Status
 
-Early. The first target is the garage camera: ONVIF `ContinuousMove` only,
-`GetNodes` returns an empty node, `SetPreset` returns 400. The bridge advertises
-FOV, turns Frigate's relative moves into timed `ContinuousMove` pulses, and
-stores a virtual `home` position.
+Working: ONVIF façade, FOV translation, `MoveStatus`, virtual presets, ONVIF,
+Foscam, DVRIP, and GooLink zoom. Tested against Frigate 0.18 with a Fullhan
+garage PTZ, a Foscam R2, and a Xiongmai door camera.
 
 ## Quick start
 
@@ -56,13 +60,14 @@ stores a virtual `home` position.
 # config.yaml
 server:
   host: 0.0.0.0
+  log_level: info
 
 cameras:
   garage:
     port: 8890
     driver: onvif
-    url: http://192.168.1.50/onvif/device_service
-    ptz_url: http://192.168.1.50/onvif/ptz_service
+    url: http://192.0.2.10/onvif/device_service
+    ptz_url: http://192.0.2.10/onvif/ptz_service
     profile: PROFILE_000
     auth: none
     capabilities:
@@ -114,11 +119,32 @@ docker pull ghcr.io/<owner>/ptz-bridge:latest
 The first publish may create a private package; set its visibility to public
 under the repository's package settings.
 
+## Logging
+
+The bridge logs to stderr with `error`, `warning`, `info`, `debug`, and `trace`
+levels. Set `server.log_level`, `--log-level`, or `LOG_LEVEL`:
+
+```bash
+LOG_LEVEL=debug ptz-bridge serve -c config.yaml
+```
+
+Credentials, WSSE headers, GooLink login frames, and Foscam CGI URLs are never
+logged. See [docs/logging.md](docs/logging.md).
+
+## Documentation
+
+- [Configuration reference](docs/configuration.md)
+- [Logging](docs/logging.md)
+- [Troubleshooting](docs/troubleshooting.md)
+- [Backend architecture](docs/architecture.md)
+- [Writing a backend](docs/backends.md)
+
 ## Security
 
 The bridge is LAN-only. It speaks plain HTTP. Do not expose it to the internet.
 Put camera credentials in environment variables or Docker secrets, never in the
-committed config.
+committed config. GooLink login frames are credentials too; store them in a
+Docker secret. See [SECURITY.md](SECURITY.md).
 
 ## License
 

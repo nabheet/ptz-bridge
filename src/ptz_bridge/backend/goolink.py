@@ -1,9 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from pathlib import Path
 
+from ..logging import trace
 from .base import BackendError
+
+logger = logging.getLogger(__name__)
 
 KEEPALIVE = bytes.fromhex("0000000c000000003100040000000000")
 ZOOM_IN = bytes.fromhex(
@@ -55,9 +59,11 @@ class GoolinkClient:
             raise BackendError("GooLink login timed out") from error
         if len(reply) < 16:
             writer.close()
+            logger.warning("GooLink login failed at %s:%d", self.host, self.port)
             raise BackendError("GooLink login failed")
         self._reader = reader
         self._writer = writer
+        logger.info("GooLink connected to %s:%d", self.host, self.port)
         self._keepalive = asyncio.create_task(self._keepalive_loop())
         self._drain = asyncio.create_task(self._drain_loop())
 
@@ -66,6 +72,7 @@ class GoolinkClient:
             while True:
                 await asyncio.sleep(5)
                 if self._writer is not None:
+                    trace(logger, "GooLink keepalive")
                     self._writer.write(KEEPALIVE)
                     await self._writer.drain()
         except (asyncio.CancelledError, OSError):
@@ -81,6 +88,7 @@ class GoolinkClient:
             return
 
     async def start_zoom(self, direction: float) -> None:
+        logger.debug("GooLink zoom %s", "in" if direction > 0 else "out")
         await self._ensure_connected()
         if self._zoom_task is not None:
             self._zoom_task.cancel()
@@ -92,6 +100,7 @@ class GoolinkClient:
             while True:
                 if self._writer is None:
                     await self._ensure_connected()
+                trace(logger, "GooLink zoom step")
                 self._writer.write(command)
                 await self._writer.drain()
                 await asyncio.sleep(0.25)
@@ -100,6 +109,7 @@ class GoolinkClient:
 
     async def stop_zoom(self) -> None:
         if self._zoom_task is not None:
+            logger.debug("GooLink zoom stop")
             self._zoom_task.cancel()
             self._zoom_task = None
 
