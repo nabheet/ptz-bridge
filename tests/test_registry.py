@@ -9,7 +9,7 @@ from ptz_bridge.registry import register
 
 
 def test_builtin_drivers_are_registered() -> None:
-    assert {"onvif", "foscam"} <= set(drivers())
+    assert {"onvif", "foscam", "dvrip"} <= set(drivers())
 
 
 def test_register_and_build_custom_driver() -> None:
