@@ -21,6 +21,9 @@ class Mover:
         self._lock = asyncio.Lock()
         self._task: asyncio.Task | None = None
         self._moving = False
+        self._home: tuple[float, float] | None = None
+        self._pan_seconds = 0.0
+        self._tilt_seconds = 0.0
 
     @property
     def moving(self) -> bool:
@@ -53,6 +56,8 @@ class Mover:
                     math.copysign(1.0, dy),
                     abs(dy) * self.calibration.tilt_seconds_per_fov,
                 )
+            self._pan_seconds += dx * self.calibration.pan_seconds_per_fov
+            self._tilt_seconds += dy * self.calibration.tilt_seconds_per_fov
 
     async def move_generic(self, dx: float, dy: float) -> None:
         """Move by generic ONVIF units (-1..1)."""
@@ -71,6 +76,24 @@ class Mover:
                     math.copysign(1.0, dy),
                     abs(dy) / max(self.calibration.tilt_units_per_second, 1e-6),
                 )
+            self._pan_seconds += dx / max(self.calibration.pan_units_per_second, 1e-6)
+            self._tilt_seconds += dy / max(self.calibration.tilt_units_per_second, 1e-6)
+
+    async def move_home(self) -> None:
+        """Return to where the camera was when this session started.
+
+        Used for cameras with no position readout: every move is tracked as
+        time spent moving, and home is the position at the first command.
+        """
+        if self._home is None:
+            status = await self.backend.get_status()
+            if status.pan is not None and status.tilt is not None:
+                self._home = (status.pan, status.tilt)
+            else:
+                self._home = (0.0, 0.0)
+        dx = -self._pan_seconds * self.calibration.pan_units_per_second
+        dy = -self._tilt_seconds * self.calibration.tilt_units_per_second
+        await self.move_generic(dx, dy)
 
     async def move_to(self, target: PtzStatus) -> None:
         current = await self.backend.get_status()

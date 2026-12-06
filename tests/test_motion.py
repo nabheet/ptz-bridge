@@ -27,6 +27,28 @@ async def test_move_fov_pulses_and_stops() -> None:
 
 
 @pytest.mark.asyncio
+async def test_move_home_reverses_tracked_offsets() -> None:
+    backend = FakeBackend()
+    backend.capabilities.position = False
+    mover = Mover(
+        backend,
+        CalibrationConfig(
+            pan_seconds_per_fov=0.1,
+            tilt_seconds_per_fov=0.1,
+            pan_units_per_second=0.25,
+            latency=0.0,
+        ),
+    )
+
+    await mover.move_fov(0.5, 0.0)
+    backend.calls.clear()
+    await mover.move_home()
+
+    assert ("continuous", -1.0, 0.0) in backend.calls
+    assert ("stop",) in backend.calls
+
+
+@pytest.mark.asyncio
 async def test_virtual_preset_recalls_position() -> None:
     backend = FakeBackend()
     backend.pan = 0.5
