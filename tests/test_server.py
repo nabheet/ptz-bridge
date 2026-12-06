@@ -24,6 +24,22 @@ CAPABILITIES = """<?xml version="1.0"?><s:Envelope
  <GetServiceCapabilities
  xmlns="http://www.onvif.org/ver20/ptz/wsdl"/></s:Body></s:Envelope>"""
 
+ZOOM = """<?xml version="1.0"?><s:Envelope
+ xmlns:s="http://www.w3.org/2003/05/soap-envelope"><s:Body>
+ <ContinuousMove xmlns="http://www.onvif.org/ver20/ptz/wsdl">
+ <ProfileToken>PROFILE_000</ProfileToken><Velocity>
+ <Zoom xmlns="http://www.onvif.org/ver10/schema" x="0.5"
+ space="http://www.onvif.org/ver10/tptz/ZoomSpaces/ZoomGenericSpeedSpace"/>
+ </Velocity></ContinuousMove></s:Body></s:Envelope>"""
+
+ABSOLUTE_ZOOM = """<?xml version="1.0"?><s:Envelope
+ xmlns:s="http://www.w3.org/2003/05/soap-envelope"><s:Body>
+ <AbsoluteMove xmlns="http://www.onvif.org/ver20/ptz/wsdl">
+ <ProfileToken>PROFILE_000</ProfileToken><Position>
+ <Zoom xmlns="http://www.onvif.org/ver10/schema" x="0.4"
+ space="http://www.onvif.org/ver10/tptz/ZoomSpaces/PositionGenericSpace"/>
+ </Position></AbsoluteMove></s:Body></s:Envelope>"""
+
 RELATIVE = """<?xml version="1.0"?><s:Envelope
  xmlns:s="http://www.w3.org/2003/05/soap-envelope"><s:Body>
  <RelativeMove xmlns="http://www.onvif.org/ver20/ptz/wsdl"
@@ -95,6 +111,56 @@ async def test_service_capabilities_advertise_move_status() -> None:
     assert response.status == 200
     assert 'MoveStatus="true"' in text
     assert 'StatusPosition="true"' in text
+
+
+@pytest.mark.asyncio
+async def test_zoom_advertised_only_when_enabled() -> None:
+    runtime, backend = make_runtime()
+    async with TestClient(TestServer(make_app(runtime))) as client:
+        response = await client.post(
+            "/onvif/ptz_service",
+            data=NODES,
+            headers={"Content-Type": "application/soap+xml"},
+        )
+        text = await response.text()
+        assert "ContinuousZoomVelocitySpace" not in text
+
+        backend.capabilities = Capabilities(zoom=True)
+        response = await client.post(
+            "/onvif/ptz_service",
+            data=NODES,
+            headers={"Content-Type": "application/soap+xml"},
+        )
+        text = await response.text()
+    assert "ContinuousZoomVelocitySpace" in text
+
+
+@pytest.mark.asyncio
+async def test_continuous_zoom_reaches_backend() -> None:
+    runtime, backend = make_runtime()
+    backend.capabilities = Capabilities(zoom=True)
+    async with TestClient(TestServer(make_app(runtime))) as client:
+        response = await client.post(
+            "/onvif/ptz_service",
+            data=ZOOM,
+            headers={"Content-Type": "application/soap+xml"},
+        )
+    assert response.status == 200
+    assert ("zoom", 0.5) in backend.calls
+
+
+@pytest.mark.asyncio
+async def test_absolute_zoom_reaches_backend() -> None:
+    runtime, backend = make_runtime()
+    backend.capabilities = Capabilities(zoom=True)
+    async with TestClient(TestServer(make_app(runtime))) as client:
+        response = await client.post(
+            "/onvif/ptz_service",
+            data=ABSOLUTE_ZOOM,
+            headers={"Content-Type": "application/soap+xml"},
+        )
+    assert response.status == 200
+    assert ("absolute_zoom", 0.4) in backend.calls
 
 
 @pytest.mark.asyncio
