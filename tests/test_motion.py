@@ -43,4 +43,5 @@ async def test_virtual_preset_recalls_position() -> None:
 
     assert [preset.name for preset in await presets.get_presets()] == ["home"]
     await presets.goto_preset("1")
+    await presets.goto_preset("home")
     assert backend.calls == []
