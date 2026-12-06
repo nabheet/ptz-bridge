@@ -17,6 +17,9 @@ class CalibrationConfig:
     pan_units_per_second: float = 0.25
     tilt_units_per_second: float = 0.15
     latency: float = 0.05
+    min_pulse: float = 0.0
+    invert_pan: bool = False
+    invert_tilt: bool = False
 
 
 @dataclass(slots=True)

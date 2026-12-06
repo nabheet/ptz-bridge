@@ -93,9 +93,19 @@ Frigate can initialize relative moves, and `home` is tracked in memory.
 | `pan_units_per_second` | generic units per second of pan |
 | `tilt_units_per_second` | generic units per second of tilt |
 | `latency` | seconds subtracted from each pulse for command latency |
+| `min_pulse` | shortest pulse the camera will actually act on, in seconds |
+| `invert_pan` | flip the pan direction for cameras that move the wrong way |
+| `invert_tilt` | flip the tilt direction |
 
-Small FOV corrections can become too short for a camera to move. Lower
-`latency` or add a minimum pulse in the mover when tuning autotracking.
+Small FOV corrections can become too short for a camera to move. `latency` is
+subtracted from every pulse, so a correction shorter than `latency` is dropped.
+Set `min_pulse` to the shortest pulse the camera responds to (0.05–0.1 s is
+typical) and every real move gets at least that long. Moves of zero are still
+skipped, and the tracked home position is unaffected by the clamp.
+
+`invert_pan` and `invert_tilt` flip the command direction only. Position
+tracking and home returns stay in logical coordinates, so an inverted axis still
+returns home correctly.
 
 ## Drivers
 
