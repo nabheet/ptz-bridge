@@ -1,0 +1,91 @@
+from __future__ import annotations
+
+import pytest
+from aiohttp.test_utils import TestClient, TestServer
+
+from ptz_bridge.backend.fake import FakeBackend
+from ptz_bridge.config import CalibrationConfig, CameraConfig
+from ptz_bridge.motion import Mover
+from ptz_bridge.onvif.server import CameraRuntime, make_app
+from ptz_bridge.presets import PresetManager
+
+NODES = """<?xml version="1.0"?><s:Envelope
+ xmlns:s="http://www.w3.org/2003/05/soap-envelope"><s:Body>
+ <GetNodes xmlns="http://www.onvif.org/ver20/ptz/wsdl"/></s:Body></s:Envelope>"""
+
+STATUS = """<?xml version="1.0"?><s:Envelope
+ xmlns:s="http://www.w3.org/2003/05/soap-envelope"><s:Body>
+ <GetStatus xmlns="http://www.onvif.org/ver20/ptz/wsdl">
+ <ProfileToken>PROFILE_000</ProfileToken></GetStatus></s:Body></s:Envelope>"""
+
+RELATIVE = """<?xml version="1.0"?><s:Envelope
+ xmlns:s="http://www.w3.org/2003/05/soap-envelope"><s:Body>
+ <RelativeMove xmlns="http://www.onvif.org/ver20/ptz/wsdl"
+ xmlns:tt="http://www.onvif.org/ver10/schema">
+ <ProfileToken>PROFILE_000</ProfileToken><Translation>
+ <tt:PanTilt x="0.5" y="0"
+ space="http://www.onvif.org/ver10/tptz/PanTiltSpaces/TranslationSpaceFov"/>
+ </Translation></RelativeMove></s:Body></s:Envelope>"""
+
+
+def make_runtime() -> tuple[CameraRuntime, FakeBackend]:
+    backend = FakeBackend()
+    mover = Mover(
+        backend,
+        CalibrationConfig(
+            pan_seconds_per_fov=0.1,
+            tilt_seconds_per_fov=0.1,
+            latency=0.0,
+        ),
+    )
+    presets = PresetManager(backend, mover)
+    runtime = CameraRuntime(
+        CameraConfig(name="test", port=0),
+        backend,
+        mover,
+        presets,
+    )
+    return runtime, backend
+
+
+@pytest.mark.asyncio
+async def test_get_nodes_advertises_fov() -> None:
+    runtime, _ = make_runtime()
+    async with TestClient(TestServer(make_app(runtime))) as client:
+        response = await client.post(
+            "/onvif/ptz_service",
+            data=NODES,
+            headers={"Content-Type": "application/soap+xml"},
+        )
+        text = await response.text()
+    assert response.status == 200
+    assert "TranslationSpaceFov" in text
+    assert "MaximumNumberOfPresets" in text
+
+
+@pytest.mark.asyncio
+async def test_relative_move_reaches_backend() -> None:
+    runtime, backend = make_runtime()
+    async with TestClient(TestServer(make_app(runtime))) as client:
+        response = await client.post(
+            "/onvif/ptz_service",
+            data=RELATIVE,
+            headers={"Content-Type": "application/soap+xml"},
+        )
+    assert response.status == 200
+    assert ("continuous", 1.0, 0.0) in backend.calls
+
+
+@pytest.mark.asyncio
+async def test_status_reports_idle_and_position() -> None:
+    runtime, _ = make_runtime()
+    async with TestClient(TestServer(make_app(runtime))) as client:
+        response = await client.post(
+            "/onvif/ptz_service",
+            data=STATUS,
+            headers={"Content-Type": "application/soap+xml"},
+        )
+        text = await response.text()
+    assert response.status == 200
+    assert "IDLE" in text
+    assert "<tt:PanTilt" in text

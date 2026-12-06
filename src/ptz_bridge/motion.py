@@ -1,0 +1,107 @@
+from __future__ import annotations
+
+import asyncio
+import math
+
+from .backend.base import Backend, Unsupported
+from .config import CalibrationConfig
+from .models import PtzStatus
+
+
+class Mover:
+    """Turns Frigate's FOV moves into camera-specific motion.
+
+    One move at a time. A new move cancels the previous one and stops the
+    camera before starting.
+    """
+
+    def __init__(self, backend: Backend, calibration: CalibrationConfig) -> None:
+        self.backend = backend
+        self.calibration = calibration
+        self._lock = asyncio.Lock()
+        self._task: asyncio.Task | None = None
+        self._moving = False
+
+    @property
+    def moving(self) -> bool:
+        return self._moving
+
+    async def continuous(self, vx: float, vy: float, timeout: float | None = None) -> None:
+        await self._cancel()
+        self._moving = True
+        await self.backend.continuous_move(vx, vy)
+        if timeout is not None and timeout > 0:
+            self._task = asyncio.create_task(self._stop_after(timeout))
+
+    async def stop(self) -> None:
+        await self._cancel()
+
+    async def move_fov(self, dx: float, dy: float) -> None:
+        """Move by FOV units. 1.0 means half a frame."""
+        if math.isclose(dx, 0.0, abs_tol=1e-6) and math.isclose(dy, 0.0, abs_tol=1e-6):
+            return
+        async with self._lock:
+            if abs(dx) > 1e-6:
+                await self._pulse(
+                    math.copysign(1.0, dx),
+                    0.0,
+                    abs(dx) * self.calibration.pan_seconds_per_fov,
+                )
+            if abs(dy) > 1e-6:
+                await self._pulse(
+                    0.0,
+                    math.copysign(1.0, dy),
+                    abs(dy) * self.calibration.tilt_seconds_per_fov,
+                )
+
+    async def move_generic(self, dx: float, dy: float) -> None:
+        """Move by generic ONVIF units (-1..1)."""
+        if math.isclose(dx, 0.0, abs_tol=1e-6) and math.isclose(dy, 0.0, abs_tol=1e-6):
+            return
+        async with self._lock:
+            if abs(dx) > 1e-6:
+                await self._pulse(
+                    math.copysign(1.0, dx),
+                    0.0,
+                    abs(dx) / max(self.calibration.pan_units_per_second, 1e-6),
+                )
+            if abs(dy) > 1e-6:
+                await self._pulse(
+                    0.0,
+                    math.copysign(1.0, dy),
+                    abs(dy) / max(self.calibration.tilt_units_per_second, 1e-6),
+                )
+
+    async def move_to(self, target: PtzStatus) -> None:
+        current = await self.backend.get_status()
+        if current.pan is None or current.tilt is None:
+            raise Unsupported("camera does not report a position")
+        if target.pan is None or target.tilt is None:
+            raise Unsupported("preset has no position")
+        await self.move_generic(target.pan - current.pan, target.tilt - current.tilt)
+
+    async def _pulse(self, vx: float, vy: float, seconds: float) -> None:
+        seconds = max(0.0, seconds - self.calibration.latency)
+        if seconds <= 0.01:
+            return
+        await self._cancel()
+        self._moving = True
+        await self.backend.continuous_move(vx, vy)
+        try:
+            await asyncio.sleep(seconds)
+        finally:
+            await self.backend.stop()
+            self._moving = False
+
+    async def _cancel(self) -> None:
+        if self._task is not None:
+            self._task.cancel()
+            self._task = None
+        await self.backend.stop()
+        self._moving = False
+
+    async def _stop_after(self, seconds: float) -> None:
+        await asyncio.sleep(seconds)
+        self._task = None
+        await self.backend.stop()
+        self._moving = False

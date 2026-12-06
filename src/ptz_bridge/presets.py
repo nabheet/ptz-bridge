@@ -1,0 +1,93 @@
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+from .backend.base import Backend, BackendError, Unsupported
+from .models import Preset, PtzStatus
+
+
+@dataclass(slots=True)
+class VirtualPreset:
+    token: str
+    name: str
+    pan: float
+    tilt: float
+    zoom: float | None = None
+
+
+class PresetManager:
+    """Real presets when the camera has them, virtual presets otherwise."""
+
+    def __init__(
+        self,
+        backend: Backend,
+        mover,
+        presets: dict[str, dict[str, float]] | None = None,
+        state_path: str | None = None,
+    ) -> None:
+        self.backend = backend
+        self.mover = mover
+        self.state_path = Path(state_path) if state_path else None
+        self._virtual: dict[str, VirtualPreset] = {}
+        self._next_token = 1
+        for name, position in (presets or {}).items():
+            self._add(name, position["pan"], position["tilt"], position.get("zoom"))
+        self._load()
+
+    def _add(self, name: str, pan: float, tilt: float, zoom: float | None) -> str:
+        token = str(self._next_token)
+        self._next_token += 1
+        self._virtual[token] = VirtualPreset(token, name, pan, tilt, zoom)
+        return token
+
+    def _load(self) -> None:
+        if not self.state_path or not self.state_path.exists():
+            return
+        data = json.loads(self.state_path.read_text())
+        for item in data:
+            self._virtual[item["token"]] = VirtualPreset(**item)
+            if item["token"].isdigit():
+                self._next_token = max(self._next_token, int(item["token"]) + 1)
+
+    def _save(self) -> None:
+        if not self.state_path:
+            return
+        self.state_path.parent.mkdir(parents=True, exist_ok=True)
+        self.state_path.write_text(
+            json.dumps([asdict(item) for item in self._virtual.values()], indent=2)
+        )
+
+    async def get_presets(self) -> list[Preset]:
+        if self.backend.capabilities.presets:
+            return await self.backend.get_presets()
+        return [Preset(token=item.token, name=item.name) for item in self._virtual.values()]
+
+    async def set_preset(self, name: str) -> str:
+        if self.backend.capabilities.presets:
+            return await self.backend.set_preset(name)
+        status = await self.backend.get_status()
+        if status.pan is None or status.tilt is None:
+            raise Unsupported("camera does not report a position; use a configured preset")
+        token = self._add(name, status.pan, status.tilt, status.zoom)
+        self._save()
+        return token
+
+    async def goto_preset(self, token: str) -> None:
+        if self.backend.capabilities.presets:
+            await self.backend.goto_preset(token)
+            return
+        preset = self._virtual.get(token)
+        if preset is None:
+            raise BackendError(f"unknown preset {token}")
+        await self.mover.move_to(
+            PtzStatus(pan=preset.pan, tilt=preset.tilt, zoom=preset.zoom)
+        )
+
+    async def remove_preset(self, token: str) -> None:
+        if self.backend.capabilities.presets:
+            await self.backend.remove_preset(token)
+            return
+        self._virtual.pop(token, None)
+        self._save()

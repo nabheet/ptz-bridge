@@ -1,0 +1,82 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import yaml
+
+from .models import Capabilities
+
+
+@dataclass(slots=True)
+class CalibrationConfig:
+    """How long the camera takes to traverse one FOV unit, per axis."""
+
+    pan_seconds_per_fov: float = 1.0
+    tilt_seconds_per_fov: float = 1.0
+    pan_units_per_second: float = 0.25
+    tilt_units_per_second: float = 0.15
+    latency: float = 0.05
+
+
+@dataclass(slots=True)
+class CameraConfig:
+    name: str
+    port: int
+    driver: str = "onvif"
+    url: str = ""
+    ptz_url: str | None = None
+    profile: str = "PROFILE_000"
+    username: str | None = None
+    password: str | None = None
+    auth: str = "none"
+    capabilities: Capabilities = field(default_factory=Capabilities)
+    calibration: CalibrationConfig = field(default_factory=CalibrationConfig)
+    presets: dict[str, dict[str, float]] = field(default_factory=dict)
+    state_path: str | None = None
+    manufacturer: str = "ptz-bridge"
+    model: str = "ptz-bridge"
+
+
+@dataclass(slots=True)
+class ServerConfig:
+    host: str = "0.0.0.0"
+    cameras: list[CameraConfig] = field(default_factory=list)
+
+
+def _camera_from_dict(name: str, data: dict) -> CameraConfig:
+    caps = Capabilities(**data.get("capabilities", {}))
+    calibration = CalibrationConfig(**data.get("calibration", {}))
+    password = data.get("password")
+    password_env = data.get("password_env")
+    if password_env:
+        import os
+
+        password = os.environ.get(password_env)
+    return CameraConfig(
+        name=name,
+        port=int(data["port"]),
+        driver=data.get("driver", "onvif"),
+        url=data.get("url", ""),
+        ptz_url=data.get("ptz_url"),
+        profile=data.get("profile", "PROFILE_000"),
+        username=data.get("username"),
+        password=password,
+        auth=data.get("auth", "none"),
+        capabilities=caps,
+        calibration=calibration,
+        presets=data.get("presets", {}),
+        state_path=data.get("state_path"),
+        manufacturer=data.get("manufacturer", "ptz-bridge"),
+        model=data.get("model", "ptz-bridge"),
+    )
+
+
+def load_config(path: str | Path) -> ServerConfig:
+    raw = yaml.safe_load(Path(path).read_text()) or {}
+    server = raw.get("server", {})
+    cameras = [
+        _camera_from_dict(name, data)
+        for name, data in (raw.get("cameras") or {}).items()
+    ]
+    return ServerConfig(host=server.get("host", "0.0.0.0"), cameras=cameras)
