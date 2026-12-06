@@ -34,6 +34,7 @@ class Mover:
         return self._moving
 
     async def continuous(self, vx: float, vy: float, timeout: float | None = None) -> None:
+        vx, vy = self._orient(vx, vy)
         logger.debug("continuous move vx=%.3f vy=%.3f timeout=%s", vx, vy, timeout)
         await self._cancel()
         self._moving = True
@@ -111,6 +112,13 @@ class Mover:
             raise Unsupported("preset has no position")
         await self.move_generic(target.pan - current.pan, target.tilt - current.tilt)
 
+    def _orient(self, vx: float, vy: float) -> tuple[float, float]:
+        if self.calibration.invert_pan:
+            vx = -vx
+        if self.calibration.invert_tilt:
+            vy = -vy
+        return vx, vy
+
     async def _pulse(self, vx: float, vy: float, seconds: float) -> None:
         if seconds <= 0.01:
             trace(logger, "skip pulse vx=%.3f vy=%.3f seconds=%.3f", vx, vy, seconds)
@@ -121,10 +129,7 @@ class Mover:
         if seconds <= 0.01:
             trace(logger, "skip pulse vx=%.3f vy=%.3f seconds=%.3f", vx, vy, seconds)
             return
-        if self.calibration.invert_pan:
-            vx = -vx
-        if self.calibration.invert_tilt:
-            vy = -vy
+        vx, vy = self._orient(vx, vy)
         trace(logger, "pulse vx=%.3f vy=%.3f seconds=%.3f", vx, vy, seconds)
         await self._cancel()
         self._moving = True
