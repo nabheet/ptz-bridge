@@ -152,7 +152,8 @@ class OnvifBackend:
             self.ptz_url,
             self._ptz(
                 f"<tptz:ProfileToken>{escape(self.profile)}</tptz:ProfileToken>"
-                f'<tptz:Velocity><tt:PanTilt x="{vx}" y="{vy}"/></tptz:Velocity>',
+                f'<tptz:Velocity><tt:PanTilt x="{vx}" y="{vy}"/></tptz:Velocity>'
+                "<tptz:Timeout>PT10S</tptz:Timeout>",
                 "ContinuousMove",
             ),
             "http://www.onvif.org/ver20/ptz/wsdl/ContinuousMove",
