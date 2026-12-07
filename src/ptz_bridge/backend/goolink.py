@@ -26,10 +26,17 @@ class GoolinkClient:
     repeated steps then behave like a held zoom button.
     """
 
-    def __init__(self, host: str, port: int, login_file: str) -> None:
+    def __init__(
+        self,
+        host: str,
+        port: int,
+        login_file: str,
+        step_interval: float = 0.25,
+    ) -> None:
         self.host = host
         self.port = port
         self.login_file = login_file
+        self.step_interval = max(0.05, step_interval)
         self._reader: asyncio.StreamReader | None = None
         self._writer: asyncio.StreamWriter | None = None
         self._keepalive: asyncio.Task | None = None
@@ -103,7 +110,7 @@ class GoolinkClient:
                 trace(logger, "GooLink zoom step")
                 self._writer.write(command)
                 await self._writer.drain()
-                await asyncio.sleep(0.25)
+                await asyncio.sleep(self.step_interval)
         except (asyncio.CancelledError, OSError):
             return
 

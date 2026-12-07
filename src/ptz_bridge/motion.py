@@ -34,7 +34,8 @@ class Mover:
         return self._moving
 
     async def continuous(self, vx: float, vy: float, timeout: float | None = None) -> None:
-        vx, vy = self._orient(vx, vy)
+        scale = self.calibration.continuous_scale
+        vx, vy = self._orient(vx * scale, vy * scale)
         logger.debug("continuous move vx=%.3f vy=%.3f timeout=%s", vx, vy, timeout)
         await self._cancel()
         self._moving = True

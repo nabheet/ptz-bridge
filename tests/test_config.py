@@ -53,6 +53,7 @@ def test_goolink_config_is_parsed(tmp_path: Path) -> None:
                 "      host: 192.0.2.10",
                 "      port: 30000",
                 "      login_file: /run/secrets/GOOLINK_LOGIN",
+                "      step_interval: 0.8",
             ]
         )
         + "\n"
@@ -61,6 +62,7 @@ def test_goolink_config_is_parsed(tmp_path: Path) -> None:
     assert camera.goolink_host == "192.0.2.10"
     assert camera.goolink_port == 30000
     assert camera.goolink_login_file == "/run/secrets/GOOLINK_LOGIN"
+    assert camera.goolink_step_interval == 0.8
 
 
 def test_log_level_is_parsed(tmp_path: Path) -> None:
@@ -84,6 +86,7 @@ def test_calibration_flags_are_parsed(tmp_path: Path) -> None:
                 "      latency: 0.1",
                 "      min_pulse: 0.06",
                 "      invert_pan: true",
+                "      continuous_scale: 0.4",
             ]
         )
         + "\n"
@@ -92,6 +95,7 @@ def test_calibration_flags_are_parsed(tmp_path: Path) -> None:
     assert calibration.min_pulse == 0.06
     assert calibration.invert_pan is True
     assert calibration.invert_tilt is False
+    assert calibration.continuous_scale == 0.4
 
 
 def test_homing_config_is_parsed(tmp_path: Path) -> None:

@@ -18,6 +18,7 @@ class CalibrationConfig:
     tilt_units_per_second: float = 0.15
     latency: float = 0.05
     min_pulse: float = 0.0
+    continuous_scale: float = 1.0
     invert_pan: bool = False
     invert_tilt: bool = False
 
@@ -62,6 +63,7 @@ class CameraConfig:
     goolink_host: str | None = None
     goolink_port: int = 30000
     goolink_login_file: str | None = None
+    goolink_step_interval: float = 0.25
     homing: HomingConfig | None = None
 
 
@@ -114,6 +116,7 @@ def _camera_from_dict(name: str, data: dict) -> CameraConfig:
         goolink_host=goolink.get("host"),
         goolink_port=int(goolink.get("port", 30000)),
         goolink_login_file=goolink.get("login_file"),
+        goolink_step_interval=float(goolink.get("step_interval", 0.25)),
         homing=_homing_from_dict(homing_data) if homing_data else None,
     )
 

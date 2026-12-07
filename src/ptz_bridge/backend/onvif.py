@@ -289,6 +289,7 @@ def build_onvif(camera: CameraConfig) -> OnvifBackend:
             camera.goolink_host,
             camera.goolink_port,
             camera.goolink_login_file,
+            step_interval=camera.goolink_step_interval,
         )
     return OnvifBackend(
         url=camera.url,

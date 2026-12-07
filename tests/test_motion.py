@@ -150,3 +150,13 @@ async def test_invert_pan_applies_to_continuous_move() -> None:
     await mover.continuous(1.0, 0.5)
 
     assert ("continuous", -1.0, -0.5) in backend.calls
+
+
+@pytest.mark.asyncio
+async def test_continuous_move_is_scaled() -> None:
+    backend = FakeBackend()
+    mover = Mover(backend, CalibrationConfig(continuous_scale=0.4))
+
+    await mover.continuous(1.0, -0.5)
+
+    assert ("continuous", 0.4, -0.2) in backend.calls
