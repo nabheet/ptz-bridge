@@ -210,9 +210,15 @@ too far off to recognise, it pans in `search_step` increments up to
 | `timeout` | `5.0` | snapshot request timeout, seconds |
 | `mask_top` | `0.14` | fraction of the top of the frame to ignore |
 | `mask_width` | `0.30` | fraction of the left side to ignore |
+| `marker` | none | `[x, y, width, height]` of a permanent feature, fractions of the frame |
+| `marker_threshold` | `0.30` | minimum template score to trust the marker |
 
 The masked corner is where cameras burn in their timestamp; left in, it would
-dominate the correlation. Homing assumes the zoom is the same as the reference
+dominate the correlation. When `marker` is set, the bridge extracts that patch
+from the first reference and locates it in the live frame with template
+matching. A tree trunk, lamp post, or house corner is far more stable than the
+whole frame across lighting and season changes. If the marker scores below
+`marker_threshold`, the bridge falls back to full-frame correlation. Homing assumes the zoom is the same as the reference
 frame. `snapshot_url` may point at Frigate (`/api/<camera>/latest.jpg`) or at
 the camera's own snapshot endpoint.
 

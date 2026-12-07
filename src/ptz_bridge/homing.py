@@ -72,7 +72,7 @@ class Homer:
         height, width = current.shape[:2]
         references = self._reference_for((width, height))
 
-        dx, dy, score = self._shift(references, current)
+        dx, dy, score = self._measure(references, current)
         logger.debug(
             "camera %s homing start shift=(%.1f,%.1f) score=%.3f",
             self.name,
@@ -88,7 +88,7 @@ class Homer:
         for iteration in range(self.config.max_iterations):
             if iteration:
                 current = self._prepare(await self._fetch())
-            dx, dy, score = self._shift(references, current)
+            dx, dy, score = self._measure(references, current)
             within = abs(dx) <= self.config.tolerance and abs(dy) <= self.config.tolerance
             logger.debug(
                 "camera %s homing iteration %d shift=(%.1f,%.1f) score=%.3f",
@@ -143,7 +143,7 @@ class Homer:
             applied = offset
             await asyncio.sleep(self.config.settle)
             frame = self._prepare(await self._fetch())
-            _, _, candidate = self._shift(references, frame)
+            _, _, candidate = self._measure(references, frame)
             trace(
                 logger,
                 "camera %s homing sweep offset=%.2f score=%.3f",
@@ -185,7 +185,7 @@ class Homer:
             applied = offset
             await asyncio.sleep(self.config.settle)
             frame = self._prepare(await self._fetch())
-            _, _, candidate = self._shift(references, frame)
+            _, _, candidate = self._measure(references, frame)
             trace(
                 logger,
                 "camera %s homing tilt sweep offset=%.2f score=%.3f",
@@ -219,6 +219,33 @@ class Homer:
         if image is None:
             raise HomingError(f"camera {self.name}: snapshot is not an image")
         return image
+
+    def _measure(
+        self, references: list[np.ndarray], current: np.ndarray
+    ) -> tuple[float, float, float]:
+        if self.config.marker:
+            dx, dy, score = self._marker_measure(current)
+            if score >= self.config.marker_threshold:
+                return dx, dy, score
+        return self._shift(references, current)
+
+    def _marker_measure(self, current: np.ndarray) -> tuple[float, float, float]:
+        assert self._originals
+        height, width = current.shape[:2]
+        reference = cv2.resize(self._originals[0], (width, height))
+        x, y, marker_width, marker_height = self.config.marker
+        x0 = int(x * width)
+        y0 = int(y * height)
+        x1 = int((x + marker_width) * width)
+        y1 = int((y + marker_height) * height)
+        template = self._edges(reference[y0:y1, x0:x1])
+        result = cv2.matchTemplate(self._edges(current), template, cv2.TM_CCOEFF_NORMED)
+        _, score, _, location = cv2.minMaxLoc(result)
+        return (
+            float(location[0] - x0),
+            float(location[1] - y0),
+            float(score),
+        )
 
     def _prepare(self, image: np.ndarray) -> np.ndarray:
         height, width = image.shape[:2]
