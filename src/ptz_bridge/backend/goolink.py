@@ -16,6 +16,9 @@ ZOOM_IN = bytes.fromhex(
 ZOOM_OUT = bytes.fromhex(
     "000000200000000033001800000000000105100001000000000000000000000000000000"
 )
+ZOOM_STOP = bytes.fromhex(
+    "000000200000000033001800000000000100100004000000000000000000000000000000"
+)
 
 
 class GoolinkClient:
@@ -119,6 +122,12 @@ class GoolinkClient:
             logger.debug("GooLink zoom stop")
             self._zoom_task.cancel()
             self._zoom_task = None
+        if self._writer is not None:
+            try:
+                self._writer.write(ZOOM_STOP)
+                await self._writer.drain()
+            except OSError:
+                pass
 
     async def close(self) -> None:
         await self.stop_zoom()
