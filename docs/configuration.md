@@ -94,6 +94,7 @@ Frigate can initialize relative moves, and `home` is tracked in memory.
 | `tilt_units_per_second` | generic units per second of tilt |
 | `latency` | seconds subtracted from each pulse for command latency |
 | `min_pulse` | shortest pulse the camera will actually act on, in seconds |
+| `continuous_scale` | speed scale for manual continuous moves (1.0 = full) |
 | `invert_pan` | flip the pan direction for cameras that move the wrong way |
 | `invert_tilt` | flip the tilt direction |
 
@@ -145,6 +146,18 @@ cameras:
 
 `login_file` is a Docker secret containing the GooLink login frame captured
 from the vendor app. The bridge only sends zoom steps; it never logs the frame.
+
+Each GooLink zoom command is one fixed increment (about 0.26x on the cameras
+tested). `step_interval` is the delay between increments while a zoom command
+is held; raise it to make a short press send a single step:
+
+```yaml
+    goolink:
+      host: 192.0.2.10
+      port: 30000
+      login_file: /run/secrets/GOOLINK_LOGIN
+      step_interval: 0.8
+```
 If the camera password changes, re-capture and update the secret.
 
 ## Visual homing
