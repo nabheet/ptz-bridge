@@ -205,6 +205,8 @@ too far off to recognise, it pans in `search_step` increments up to
 | `max_step` | `0.6` | largest single correction, in FOV units |
 | `search_step` | `0.4` | pan step for the coarse search |
 | `search_reach` | `1.6` | maximum pan offset for the coarse search |
+| `search_tilt_step` | `0.3` | tilt step for the coarse search |
+| `search_tilt_reach` | `0.9` | maximum tilt offset for the coarse search |
 | `timeout` | `5.0` | snapshot request timeout, seconds |
 | `mask_top` | `0.14` | fraction of the top of the frame to ignore |
 | `mask_width` | `0.30` | fraction of the left side to ignore |
