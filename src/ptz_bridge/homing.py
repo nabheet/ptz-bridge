@@ -101,7 +101,12 @@ class Homer:
             if within and score >= self.config.threshold:
                 logger.info("camera %s homed (shift %.1f,%.1f)", self.name, dx, dy)
                 return True
-            if score < self.config.threshold:
+            floor = (
+                self.config.marker_threshold
+                if self.config.marker
+                else self.config.threshold
+            )
+            if score < floor:
                 break
             limit = self.config.max_step
             dx_fov, dy_fov = self.fov_offset(dx, dy, width, height)
