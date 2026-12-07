@@ -129,3 +129,26 @@ def test_best_reference_is_used(tmp_path) -> None:
 
     assert dx == pytest.approx(48, abs=1.0)
     assert score > 0.5
+
+
+def test_marker_measures_shift(tmp_path) -> None:
+    reference = make_image(seed=7)
+    path = tmp_path / "reference.png"
+    cv2.imwrite(str(path), reference)
+    config = HomingConfig(
+        references=[str(path)],
+        snapshot_url="http://example.invalid",
+        marker=[0.55, 0.35, 0.12, 0.12],
+    )
+    homer = Homer("test", config, FakeMover())
+    homer.load()
+
+    shifted = shift_image(reference, 36, -18)
+    dx, dy, score = homer._measure(
+        homer._reference_for((960, 480)),
+        homer._prepare(shifted),
+    )
+
+    assert dx == pytest.approx(36, abs=1.0)
+    assert dy == pytest.approx(-18, abs=1.0)
+    assert score > 0.5

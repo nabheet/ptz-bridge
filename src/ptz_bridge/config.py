@@ -44,6 +44,8 @@ class HomingConfig:
     mask_width: float = 0.30
     mask_bottom: float = 0.0
     mask_bottom_width: float = 0.35
+    marker: list[float] | None = None
+    marker_threshold: float = 0.30
 
 
 @dataclass(slots=True)
@@ -83,6 +85,8 @@ def _homing_from_dict(data: dict) -> HomingConfig:
         values["references"] = [str(item) for item in values["references"]]
     elif "reference" in values:
         values["references"] = [values.pop("reference")]
+    if "marker" in values and values["marker"] is not None:
+        values["marker"] = [float(item) for item in values["marker"]]
     return HomingConfig(**values)
 
 
