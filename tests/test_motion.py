@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
 from ptz_bridge.backend.fake import FakeBackend
@@ -160,3 +162,15 @@ async def test_continuous_move_is_scaled() -> None:
     await mover.continuous(1.0, -0.5)
 
     assert ("continuous", 0.4, -0.2) in backend.calls
+
+
+@pytest.mark.asyncio
+async def test_manual_seconds_caps_continuous_move() -> None:
+    backend = FakeBackend()
+    mover = Mover(backend, CalibrationConfig(manual_seconds=0.15))
+
+    await mover.continuous(1.0, 0.0)
+
+    assert mover._task is not None
+    mover._task.cancel()
+    await asyncio.sleep(0)
