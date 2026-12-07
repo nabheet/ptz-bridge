@@ -19,6 +19,7 @@ class CalibrationConfig:
     latency: float = 0.05
     min_pulse: float = 0.0
     continuous_scale: float = 1.0
+    manual_seconds: float = 0.0
     invert_pan: bool = False
     invert_tilt: bool = False
 

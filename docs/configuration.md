@@ -95,6 +95,7 @@ Frigate can initialize relative moves, and `home` is tracked in memory.
 | `latency` | seconds subtracted from each pulse for command latency |
 | `min_pulse` | shortest pulse the camera will actually act on, in seconds |
 | `continuous_scale` | speed scale for manual continuous moves (1.0 = full) |
+| `manual_seconds` | maximum duration of one manual move (0 = no cap) |
 | `invert_pan` | flip the pan direction for cameras that move the wrong way |
 | `invert_tilt` | flip the tilt direction |
 
