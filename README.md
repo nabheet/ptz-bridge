@@ -26,7 +26,8 @@ Frigate ──ONVIF/FOV──> ptz-bridge ──> backend adapter ──> camera
                          ├─ FOV translation
                          ├─ MoveStatus emulation
                          ├─ virtual presets
-                         └─ calibration
+                         ├─ calibration
+                         └─ optional visual homing
 ```
 
 Frigate needs no patches and no plugins (it has no plugin system). Point its

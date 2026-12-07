@@ -147,6 +147,52 @@ cameras:
 from the vendor app. The bridge only sends zoom steps; it never logs the frame.
 If the camera password changes, re-capture and update the secret.
 
+## Visual homing
+
+Cameras that report no position can only dead-reckon `home`, and dead reckoning
+drifts with every move. Homing replaces it with image matching against a
+reference frame captured at the view the camera should return to.
+
+```yaml
+cameras:
+  garage:
+    homing:
+      reference: /state/garage-home.jpg
+      snapshot_url: http://f:5000/api/garage/latest.jpg
+```
+
+Capture the reference while the camera is pointed at the desired home view:
+
+```bash
+ptz-bridge home capture -c config.yaml --camera garage
+```
+
+When a client recalls the `home` preset, the bridge fetches a live frame,
+measures the translation against the reference, converts it to FOV units,
+moves, and repeats until the shift is inside `tolerance` pixels. If the view is
+too far off to recognise, it pans in `search_step` increments up to
+`search_reach` before falling back to dead reckoning.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `reference` | required | image of the home view |
+| `snapshot_url` | required | URL returning a JPEG of the current frame |
+| `settle` | `0.9` | seconds to wait after a move before measuring |
+| `threshold` | `0.30` | minimum phase-correlation score to trust a match |
+| `tolerance` | `8.0` | pixels of residual shift that count as aligned |
+| `max_iterations` | `8` | refinement moves per recall |
+| `max_step` | `0.6` | largest single correction, in FOV units |
+| `search_step` | `0.4` | pan step for the coarse search |
+| `search_reach` | `1.6` | maximum pan offset for the coarse search |
+| `timeout` | `5.0` | snapshot request timeout, seconds |
+| `mask_top` | `0.14` | fraction of the top of the frame to ignore |
+| `mask_width` | `0.30` | fraction of the left side to ignore |
+
+The masked corner is where cameras burn in their timestamp; left in, it would
+dominate the correlation. Homing assumes the zoom is the same as the reference
+frame. `snapshot_url` may point at Frigate (`/api/<camera>/latest.jpg`) or at
+the camera's own snapshot endpoint.
+
 ## Security
 
 - Keep passwords in environment variables or files, never in committed YAML.

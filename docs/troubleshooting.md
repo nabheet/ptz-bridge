@@ -46,6 +46,23 @@ Then:
 5. Cameras without position feedback are open-loop; expect approximate returns
    to `home`.
 
+## Home returns to the wrong view
+
+Cameras without position feedback dead-reckon `home` from the position at
+bridge start, so the return point drifts and resets on every restart. Configure
+[visual homing](configuration.md#visual-homing):
+
+- `reference` must be a frame captured at the view you want back.
+- `snapshot_url` must return the live frame, for example
+  `http://f:5000/api/garage/latest.jpg`.
+- Check the bridge log for `homing start` / `homing iteration` lines at `debug`.
+- If the log says `did not reach the reference view`, the camera is too far off,
+  the zoom differs from the reference, or the scene changed too much (season,
+  lighting). Re-capture the reference or raise `search_reach`.
+
+The reference and the live frame must have the same zoom. Homing does not
+change zoom.
+
 ## Zoom does not work
 
 - Confirm the camera actually supports zoom. Many cameras advertise ONVIF zoom
