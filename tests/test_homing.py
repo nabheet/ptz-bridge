@@ -26,7 +26,7 @@ def make_image(seed: int = 0, size: tuple[int, int] = (480, 960)) -> np.ndarray:
 def make_homer(tmp_path, reference: np.ndarray) -> Homer:
     path = tmp_path / "reference.png"
     cv2.imwrite(str(path), reference)
-    config = HomingConfig(reference=str(path), snapshot_url="http://example.invalid")
+    config = HomingConfig(references=[str(path)], snapshot_url="http://example.invalid")
     homer = Homer("test", config, FakeMover())
     homer.load()
     return homer
@@ -60,7 +60,7 @@ def test_fov_offset_signs() -> None:
 
 def test_reference_missing_raises(tmp_path) -> None:
     config = HomingConfig(
-        reference=str(tmp_path / "missing.png"),
+        references=[str(tmp_path / "missing.png")],
         snapshot_url="http://example.invalid",
     )
     homer = Homer("test", config, FakeMover())
@@ -84,7 +84,7 @@ async def test_home_moves_toward_reference(tmp_path) -> None:
     path = tmp_path / "reference.png"
     cv2.imwrite(str(path), reference)
     config = HomingConfig(
-        reference=str(path),
+        references=[str(path)],
         snapshot_url="http://example.invalid",
         settle=0.0,
         threshold=0.3,
@@ -105,3 +105,27 @@ async def test_home_moves_toward_reference(tmp_path) -> None:
 
     assert await homer.home() is True
     assert mover.moves[0] == pytest.approx((0.2, 0.0), abs=1e-3)
+
+
+def test_best_reference_is_used(tmp_path) -> None:
+    reference = make_image(seed=5)
+    other = make_image(seed=9)
+    first = tmp_path / "one.png"
+    second = tmp_path / "two.png"
+    cv2.imwrite(str(first), other)
+    cv2.imwrite(str(second), reference)
+    config = HomingConfig(
+        references=[str(first), str(second)],
+        snapshot_url="http://example.invalid",
+    )
+    homer = Homer("test", config, FakeMover())
+    homer.load()
+
+    shifted = shift_image(reference, 48, 0)
+    dx, dy, score = homer._shift(
+        homer._reference_for((960, 480)),
+        homer._prepare(shifted),
+    )
+
+    assert dx == pytest.approx(48, abs=1.0)
+    assert score > 0.5

@@ -157,25 +157,32 @@ reference frame captured at the view the camera should return to.
 cameras:
   garage:
     homing:
-      reference: /state/garage-home.jpg
+      references:
+        - /state/garage-home.jpg
+        - /state/garage-home-night.jpg
       snapshot_url: http://f:5000/api/garage/latest.jpg
 ```
 
-Capture the reference while the camera is pointed at the desired home view:
+Capture a reference while the camera is pointed at the desired home view:
 
 ```bash
 ptz-bridge home capture -c config.yaml --camera garage
 ```
 
+Add `--output` to write a second reference, for example an IR frame captured
+after dark. Reference frames can be mixed freely: the matcher scores the live
+frame against each one and uses the best match, so a daytime and an IR frame
+cover day and night without any mode switching.
+
 When a client recalls the `home` preset, the bridge fetches a live frame,
-measures the translation against the reference, converts it to FOV units,
+measures the translation against the references, converts it to FOV units,
 moves, and repeats until the shift is inside `tolerance` pixels. If the view is
 too far off to recognise, it pans in `search_step` increments up to
 `search_reach` before falling back to dead reckoning.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `reference` | required | image of the home view |
+| `references` | required | one or more images of the home view |
 | `snapshot_url` | required | URL returning a JPEG of the current frame |
 | `settle` | `0.9` | seconds to wait after a move before measuring |
 | `threshold` | `0.30` | minimum phase-correlation score to trust a match |

@@ -111,6 +111,31 @@ def test_homing_config_is_parsed(tmp_path: Path) -> None:
     )
     homing = load_config(path).cameras[0].homing
     assert homing is not None
-    assert homing.reference == "/state/garage-home.jpg"
+    assert homing.references == ["/state/garage-home.jpg"]
     assert homing.snapshot_url == "http://f:5000/api/garage/latest.jpg"
     assert homing.threshold == 0.30
+
+
+def test_homing_references_list_is_parsed(tmp_path: Path) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        "\n".join(
+            [
+                "cameras:",
+                "  garage:",
+                "    port: 8890",
+                "    homing:",
+                "      references:",
+                "        - /state/garage-home.jpg",
+                "        - /state/garage-home-night.jpg",
+                "      snapshot_url: http://f:5000/api/garage/latest.jpg",
+            ]
+        )
+        + "\n"
+    )
+    homing = load_config(path).cameras[0].homing
+    assert homing is not None
+    assert homing.references == [
+        "/state/garage-home.jpg",
+        "/state/garage-home-night.jpg",
+    ]

@@ -41,35 +41,38 @@ class Homer:
         self.name = name
         self.config = config
         self.mover = mover
-        self._original: np.ndarray | None = None
-        self._reference: np.ndarray | None = None
+        self._originals: list[np.ndarray] = []
+        self._references: list[np.ndarray] | None = None
         self._reference_size: tuple[int, int] | None = None
 
     def load(self) -> None:
         if cv2 is None:
             raise HomingError("opencv is not installed; install the homing extra")
-        image = cv2.imread(self.config.reference, cv2.IMREAD_GRAYSCALE)
-        if image is None:
-            raise HomingError(f"cannot read reference frame {self.config.reference}")
-        self._original = image
-        logger.info(
-            "camera %s homing reference %s (%dx%d)",
-            self.name,
-            self.config.reference,
-            image.shape[1],
-            image.shape[0],
-        )
+        if not self.config.references:
+            raise HomingError("no reference frames configured")
+        for path in self.config.references:
+            image = cv2.imread(path, cv2.IMREAD_GRAYSCALE)
+            if image is None:
+                raise HomingError(f"cannot read reference frame {path}")
+            self._originals.append(image)
+            logger.info(
+                "camera %s homing reference %s (%dx%d)",
+                self.name,
+                path,
+                image.shape[1],
+                image.shape[0],
+            )
 
     async def home(self) -> bool:
-        if self._original is None:
+        if not self._originals:
             self.load()
-        assert self._original is not None
+        assert self._originals
 
         current = self._prepare(await self._fetch())
         height, width = current.shape[:2]
-        reference = self._reference_for((width, height))
+        references = self._reference_for((width, height))
 
-        dx, dy, score = self._shift(reference, current)
+        dx, dy, score = self._shift(references, current)
         logger.debug(
             "camera %s homing start shift=(%.1f,%.1f) score=%.3f",
             self.name,
@@ -79,13 +82,13 @@ class Homer:
         )
 
         if score < self.config.threshold:
-            score = await self._sweep(reference, score)
+            score = await self._sweep(references, score)
             current = self._prepare(await self._fetch())
 
         for iteration in range(self.config.max_iterations):
             if iteration:
                 current = self._prepare(await self._fetch())
-            dx, dy, score = self._shift(reference, current)
+            dx, dy, score = self._shift(references, current)
             within = abs(dx) <= self.config.tolerance and abs(dy) <= self.config.tolerance
             logger.debug(
                 "camera %s homing iteration %d shift=(%.1f,%.1f) score=%.3f",
@@ -116,7 +119,7 @@ class Homer:
         )
         return False
 
-    async def _sweep(self, reference: np.ndarray, score: float) -> float:
+    async def _sweep(self, references: list[np.ndarray], score: float) -> float:
         """Pan in steps until the reference is recognised."""
         step = self.config.search_step
         reach = self.config.search_reach
@@ -134,7 +137,7 @@ class Homer:
             applied = offset
             await asyncio.sleep(self.config.settle)
             frame = self._prepare(await self._fetch())
-            _, _, candidate = self._shift(reference, frame)
+            _, _, candidate = self._shift(references, frame)
             trace(
                 logger,
                 "camera %s homing sweep offset=%.2f score=%.3f",
@@ -183,12 +186,13 @@ class Homer:
             image[height - bottom :, :bside] = 0
         return image
 
-    def _reference_for(self, size: tuple[int, int]) -> np.ndarray:
-        assert self._original is not None
-        if self._reference_size != size or self._reference is None:
+    def _reference_for(self, size: tuple[int, int]) -> list[np.ndarray]:
+        if self._reference_size != size or self._references is None:
             self._reference_size = size
-            self._reference = self._prepare(cv2.resize(self._original, size))
-        return self._reference
+            self._references = [
+                self._prepare(cv2.resize(image, size)) for image in self._originals
+            ]
+        return self._references
 
     @staticmethod
     def fov_offset(dx: float, dy: float, width: int, height: int) -> tuple[float, float]:
@@ -207,11 +211,25 @@ class Homer:
         gy = cv2.Sobel(data, cv2.CV_32F, 0, 1, ksize=3)
         return cv2.magnitude(gx, gy)
 
-    def _shift(self, reference: np.ndarray, current: np.ndarray) -> tuple[float, float, float]:
+    def _shift(
+        self, references: list[np.ndarray], current: np.ndarray
+    ) -> tuple[float, float, float]:
+        best: tuple[float, float, float] | None = None
+        for reference in references:
+            dx, dy, score = self._correlate(reference, current)
+            if best is None or score > best[2]:
+                best = (dx, dy, score)
+        assert best is not None
+        return best
+
+    @staticmethod
+    def _correlate(
+        reference: np.ndarray, current: np.ndarray
+    ) -> tuple[float, float, float]:
         height, width = current.shape[:2]
         window = cv2.createHanningWindow((width, height), cv2.CV_32F)
         (dx, dy), response = cv2.phaseCorrelate(
-            self._edges(reference), self._edges(current), window
+            Homer._edges(reference), Homer._edges(current), window
         )
         return float(dx), float(dy), float(response)
 
