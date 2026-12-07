@@ -11,6 +11,7 @@ from aiohttp import web
 from .. import __version__
 from ..backend.base import Backend, BackendError, Unsupported
 from ..config import CameraConfig, ServerConfig
+from ..homing import Homer, HomingError, available
 from ..logging import trace
 from ..motion import Mover
 from ..presets import PresetManager
@@ -356,11 +357,27 @@ class Bridge:
             backend = build_backend(camera)
             await backend.start()
             mover = Mover(backend, camera.calibration)
+            homer = None
+            if camera.homing is not None:
+                if available():
+                    try:
+                        homer = Homer(camera.name, camera.homing, mover)
+                        homer.load()
+                    except HomingError as exc:
+                        logger.warning(
+                            "camera %s homing disabled: %s", camera.name, exc
+                        )
+                else:
+                    logger.warning(
+                        "camera %s homing configured but opencv is not installed",
+                        camera.name,
+                    )
             presets = PresetManager(
                 backend,
                 mover,
                 presets=camera.presets,
                 state_path=camera.state_path,
+                homer=homer,
             )
             runtime = CameraRuntime(camera, backend, mover, presets)
             runner = web.AppRunner(make_app(runtime))

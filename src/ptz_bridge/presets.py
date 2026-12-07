@@ -29,9 +29,11 @@ class PresetManager:
         mover,
         presets: dict[str, dict[str, float]] | None = None,
         state_path: str | None = None,
+        homer=None,
     ) -> None:
         self.backend = backend
         self.mover = mover
+        self.homer = homer
         self.state_path = Path(state_path) if state_path else None
         self._virtual: dict[str, VirtualPreset] = {}
         self._next_token = 1
@@ -95,6 +97,10 @@ class PresetManager:
 
     async def goto_preset(self, token: str) -> None:
         logger.debug("goto preset %s", token)
+        if self.homer is not None and await self._is_home(token):
+            if await self.homer.home():
+                return
+            logger.warning("homing failed for %s; falling back to dead reckoning", token)
         if self.backend.capabilities.presets:
             await self.backend.goto_preset(token)
             return
@@ -107,6 +113,22 @@ class PresetManager:
         await self.mover.move_to(
             PtzStatus(pan=preset.pan, tilt=preset.tilt, zoom=preset.zoom)
         )
+
+    async def _is_home(self, token: str) -> bool:
+        if self.backend.capabilities.presets:
+            try:
+                presets = await self.backend.get_presets()
+            except BackendError:
+                return False
+            match = next((item for item in presets if item.token == token), None)
+            if match is None:
+                match = next(
+                    (item for item in presets if item.name.lower() == token.lower()),
+                    None,
+                )
+            return match is not None and match.name.lower() == "home"
+        preset = self._find(token)
+        return preset is not None and preset.name.lower() == "home"
 
     async def remove_preset(self, token: str) -> None:
         logger.debug("remove preset %s", token)

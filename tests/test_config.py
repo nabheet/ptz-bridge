@@ -92,3 +92,25 @@ def test_calibration_flags_are_parsed(tmp_path: Path) -> None:
     assert calibration.min_pulse == 0.06
     assert calibration.invert_pan is True
     assert calibration.invert_tilt is False
+
+
+def test_homing_config_is_parsed(tmp_path: Path) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        "\n".join(
+            [
+                "cameras:",
+                "  garage:",
+                "    port: 8890",
+                "    homing:",
+                "      reference: /state/garage-home.jpg",
+                "      snapshot_url: http://f:5000/api/garage/latest.jpg",
+            ]
+        )
+        + "\n"
+    )
+    homing = load_config(path).cameras[0].homing
+    assert homing is not None
+    assert homing.reference == "/state/garage-home.jpg"
+    assert homing.snapshot_url == "http://f:5000/api/garage/latest.jpg"
+    assert homing.threshold == 0.30

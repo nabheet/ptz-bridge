@@ -23,6 +23,26 @@ class CalibrationConfig:
 
 
 @dataclass(slots=True)
+class HomingConfig:
+    """Visual homing against a reference frame."""
+
+    reference: str
+    snapshot_url: str
+    settle: float = 0.9
+    threshold: float = 0.30
+    tolerance: float = 8.0
+    max_iterations: int = 8
+    max_step: float = 0.6
+    search_step: float = 0.4
+    search_reach: float = 1.6
+    timeout: float = 5.0
+    mask_top: float = 0.14
+    mask_width: float = 0.30
+    mask_bottom: float = 0.0
+    mask_bottom_width: float = 0.35
+
+
+@dataclass(slots=True)
 class CameraConfig:
     name: str
     port: int
@@ -42,6 +62,7 @@ class CameraConfig:
     goolink_host: str | None = None
     goolink_port: int = 30000
     goolink_login_file: str | None = None
+    homing: HomingConfig | None = None
 
 
 @dataclass(slots=True)
@@ -64,6 +85,7 @@ def _camera_from_dict(name: str, data: dict) -> CameraConfig:
     elif password_file:
         password = Path(password_file).read_text().strip()
     goolink = data.get("goolink") or {}
+    homing_data = data.get("homing")
     return CameraConfig(
         name=name,
         port=int(data["port"]),
@@ -83,6 +105,7 @@ def _camera_from_dict(name: str, data: dict) -> CameraConfig:
         goolink_host=goolink.get("host"),
         goolink_port=int(goolink.get("port", 30000)),
         goolink_login_file=goolink.get("login_file"),
+        homing=HomingConfig(**homing_data) if homing_data else None,
     )
 
 

@@ -5,7 +5,7 @@ import asyncio
 import logging
 import os
 
-from . import __version__
+from . import __version__, homing
 from .config import load_config
 from .logging import configure_logging
 from .onvif.server import Bridge
@@ -33,6 +33,17 @@ def main(argv: list[str] | None = None) -> None:
         help="override the configured log level",
     )
 
+    home = sub.add_parser("home", help="manage the visual homing reference")
+    home_sub = home.add_subparsers(dest="home_command", required=True)
+    capture = home_sub.add_parser("capture", help="save the current frame as home")
+    capture.add_argument("-c", "--config", required=True)
+    capture.add_argument("--camera", required=True)
+    capture.add_argument(
+        "--log-level",
+        choices=("critical", "error", "warning", "info", "debug", "trace"),
+        help="override the configured log level",
+    )
+
     args = parser.parse_args(argv)
     config = load_config(args.config)
     configure_logging(
@@ -45,6 +56,17 @@ def main(argv: list[str] | None = None) -> None:
                 f"{camera.name}: driver={camera.driver} port={camera.port} "
                 f"zoom={'yes' if camera.capabilities.zoom else 'no'}"
             )
+        return
+
+    if args.command == "home":
+        camera = next((item for item in config.cameras if item.name == args.camera), None)
+        if camera is None:
+            parser.error(f"unknown camera {args.camera}")
+        if camera.homing is None:
+            parser.error(f"camera {args.camera} has no homing config")
+        data = asyncio.run(homing.capture(camera.homing))
+        homing.save_reference(camera.homing.reference, data)
+        print(f"saved {len(data)} bytes to {camera.homing.reference}")
         return
 
     logger.info(

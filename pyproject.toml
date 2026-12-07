@@ -19,6 +19,7 @@ dependencies = [
 
 [project.optional-dependencies]
 calibration = ["numpy>=1.26", "opencv-python-headless>=4.9"]
+homing = ["numpy>=1.26", "opencv-python-headless>=4.9"]
 dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.5"]
 
 [project.scripts]
