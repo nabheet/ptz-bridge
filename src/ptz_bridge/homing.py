@@ -120,7 +120,13 @@ class Homer:
         return False
 
     async def _sweep(self, references: list[np.ndarray], score: float) -> float:
-        """Pan in steps until the reference is recognised."""
+        """Search pan, then tilt, until the reference is recognised."""
+        score = await self._pan_sweep(references, score)
+        if score >= self.config.threshold:
+            return score
+        return await self._tilt_sweep(references, score)
+
+    async def _pan_sweep(self, references: list[np.ndarray], score: float) -> float:
         step = self.config.search_step
         reach = self.config.search_reach
         offsets: list[float] = []
@@ -155,7 +161,49 @@ class Homer:
             await self.mover.move_fov(best_offset - applied, 0.0)
             await asyncio.sleep(self.config.settle)
         logger.debug(
-            "camera %s homing sweep best offset=%.2f score=%.3f",
+            "camera %s homing pan sweep best offset=%.2f score=%.3f",
+            self.name,
+            best_offset,
+            best_score,
+        )
+        return best_score
+
+    async def _tilt_sweep(self, references: list[np.ndarray], score: float) -> float:
+        step = self.config.search_tilt_step
+        reach = self.config.search_tilt_reach
+        offsets: list[float] = []
+        value = step
+        while value <= reach + 1e-6:
+            offsets.extend([value, -value])
+            value += step
+
+        applied = 0.0
+        best_score = score
+        best_offset = 0.0
+        for offset in offsets:
+            await self.mover.move_fov(0.0, offset - applied)
+            applied = offset
+            await asyncio.sleep(self.config.settle)
+            frame = self._prepare(await self._fetch())
+            _, _, candidate = self._shift(references, frame)
+            trace(
+                logger,
+                "camera %s homing tilt sweep offset=%.2f score=%.3f",
+                self.name,
+                offset,
+                candidate,
+            )
+            if candidate > best_score:
+                best_score = candidate
+                best_offset = offset
+            if candidate >= self.config.threshold:
+                break
+
+        if applied != best_offset:
+            await self.mover.move_fov(0.0, best_offset - applied)
+            await asyncio.sleep(self.config.settle)
+        logger.debug(
+            "camera %s homing tilt sweep best offset=%.2f score=%.3f",
             self.name,
             best_offset,
             best_score,

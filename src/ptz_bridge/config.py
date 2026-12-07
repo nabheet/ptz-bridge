@@ -37,6 +37,8 @@ class HomingConfig:
     max_step: float = 0.6
     search_step: float = 0.4
     search_reach: float = 1.6
+    search_tilt_step: float = 0.3
+    search_tilt_reach: float = 0.9
     timeout: float = 5.0
     mask_top: float = 0.14
     mask_width: float = 0.30
