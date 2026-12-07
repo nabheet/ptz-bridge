@@ -24,9 +24,9 @@ class CalibrationConfig:
 
 @dataclass(slots=True)
 class HomingConfig:
-    """Visual homing against a reference frame."""
+    """Visual homing against one or more reference frames."""
 
-    reference: str
+    references: list[str]
     snapshot_url: str
     settle: float = 0.9
     threshold: float = 0.30
@@ -72,6 +72,15 @@ class ServerConfig:
     cameras: list[CameraConfig] = field(default_factory=list)
 
 
+def _homing_from_dict(data: dict) -> HomingConfig:
+    values = dict(data)
+    if "references" in values:
+        values["references"] = [str(item) for item in values["references"]]
+    elif "reference" in values:
+        values["references"] = [values.pop("reference")]
+    return HomingConfig(**values)
+
+
 def _camera_from_dict(name: str, data: dict) -> CameraConfig:
     caps = Capabilities(**data.get("capabilities", {}))
     calibration = CalibrationConfig(**data.get("calibration", {}))
@@ -105,7 +114,7 @@ def _camera_from_dict(name: str, data: dict) -> CameraConfig:
         goolink_host=goolink.get("host"),
         goolink_port=int(goolink.get("port", 30000)),
         goolink_login_file=goolink.get("login_file"),
-        homing=HomingConfig(**homing_data) if homing_data else None,
+        homing=_homing_from_dict(homing_data) if homing_data else None,
     )
 
 

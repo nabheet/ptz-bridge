@@ -52,7 +52,8 @@ Cameras without position feedback dead-reckon `home` from the position at
 bridge start, so the return point drifts and resets on every restart. Configure
 [visual homing](configuration.md#visual-homing):
 
-- `reference` must be a frame captured at the view you want back.
+- `references` must contain frames captured at the view you want back. Add an
+  IR frame for night; the best match wins.
 - `snapshot_url` must return the live frame, for example
   `http://f:5000/api/garage/latest.jpg`.
 - Check the bridge log for `homing start` / `homing iteration` lines at `debug`.

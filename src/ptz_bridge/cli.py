@@ -38,6 +38,7 @@ def main(argv: list[str] | None = None) -> None:
     capture = home_sub.add_parser("capture", help="save the current frame as home")
     capture.add_argument("-c", "--config", required=True)
     capture.add_argument("--camera", required=True)
+    capture.add_argument("--output", help="path to write instead of the first reference")
     capture.add_argument(
         "--log-level",
         choices=("critical", "error", "warning", "info", "debug", "trace"),
@@ -65,8 +66,9 @@ def main(argv: list[str] | None = None) -> None:
         if camera.homing is None:
             parser.error(f"camera {args.camera} has no homing config")
         data = asyncio.run(homing.capture(camera.homing))
-        homing.save_reference(camera.homing.reference, data)
-        print(f"saved {len(data)} bytes to {camera.homing.reference}")
+        target = args.output or camera.homing.references[0]
+        homing.save_reference(target, data)
+        print(f"saved {len(data)} bytes to {target}")
         return
 
     logger.info(
