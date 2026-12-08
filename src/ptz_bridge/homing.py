@@ -126,6 +126,8 @@ class Homer:
 
     async def _sweep(self, references: list[np.ndarray], score: float) -> float:
         """Search pan, then tilt, until the reference is recognised."""
+        if self.config.search_reach <= 0:
+            return score
         score = await self._pan_sweep(references, score)
         if score >= self.config.threshold:
             return score
