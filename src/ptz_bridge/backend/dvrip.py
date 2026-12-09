@@ -116,8 +116,16 @@ class DvripClient:
         except json.JSONDecodeError as error:
             raise BackendError(f"DVRIP returned invalid JSON: {error}") from error
 
-    async def ptz(self, command: str, preset: int, step: int = 3) -> None:
-        logger.debug("DVRIP PTZ %s preset=%s step=%s", command, preset, step)
+    async def ptz(
+        self, command: str, preset: int, step: int = 3, pattern: str = "Start"
+    ) -> None:
+        logger.debug(
+            "DVRIP PTZ %s preset=%s step=%s pattern=%s",
+            command,
+            preset,
+            step,
+            pattern,
+        )
         reply = await self._request(
             PTZ,
             {
@@ -128,7 +136,7 @@ class DvripClient:
                         "AUX": {"Number": 0, "Status": "On"},
                         "Channel": 0,
                         "MenuOpts": "Enter",
-                        "Pattern": "Start",
+                        "Pattern": pattern,
                         "Preset": preset,
                         "Step": step,
                         "Tour": 0,
@@ -182,7 +190,9 @@ class DvripBackend:
         if self._direction is None:
             return
         await self._ensure_connected()
-        await self.client.ptz(self._direction, preset=-1, step=self.step)
+        await self.client.ptz(
+            self._direction, preset=65535, step=self.step, pattern="Stop"
+        )
         self._direction = None
         self._moving = False
 
