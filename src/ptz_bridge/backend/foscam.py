@@ -100,10 +100,25 @@ class FoscamBackend:
         raise BackendError("preset was created but not listed")
 
     async def goto_preset(self, token: str) -> None:
-        await self._cmd("ptzGotoPresetPoint", point=token)
+        preset = await self._find_preset(token)
+        await self._cmd("ptzGotoPresetPoint", name=preset.name)
 
     async def remove_preset(self, token: str) -> None:
-        await self._cmd("ptzDeletePresetPoint", point=token)
+        preset = await self._find_preset(token)
+        await self._cmd("ptzDeletePresetPoint", name=preset.name)
+
+    async def _find_preset(self, token: str) -> Preset:
+        match = next(
+            (
+                preset
+                for preset in await self.get_presets()
+                if preset.token == token or preset.name.lower() == token.lower()
+            ),
+            None,
+        )
+        if match is None:
+            raise BackendError(f"unknown preset {token}")
+        return match
 
 
 def _preset_token(tag: str) -> str | None:

@@ -6,6 +6,7 @@ import pytest
 
 from ptz_bridge.backend.fake import FakeBackend
 from ptz_bridge.config import CalibrationConfig
+from ptz_bridge.models import Preset
 from ptz_bridge.motion import Mover
 
 
@@ -204,3 +205,18 @@ async def test_reset_zoom_returns_to_widest() -> None:
     assert ("zoom", -1.0) in backend.calls
     assert ("stop",) in backend.calls
     assert mover.zoom_position == 0.0
+
+
+@pytest.mark.asyncio
+async def test_real_preset_resolves_name_to_token() -> None:
+    backend = FakeBackend()
+    backend.capabilities.presets = True
+    backend._presets["5"] = Preset(token="5", name="home")
+    mover = Mover(backend, CalibrationConfig())
+    from ptz_bridge.presets import PresetManager
+
+    presets = PresetManager(backend, mover)
+
+    await presets.goto_preset("home")
+
+    assert ("goto", "5") in backend.calls
