@@ -91,9 +91,13 @@ class CameraRuntime:
 
     async def media(self, operation: str, element, base: str) -> str:
         if operation in {"GetProfiles", "GetProfile"}:
-            zoom_continuous = ""
+            zoom_spaces = ""
             if self.backend.capabilities.zoom:
-                zoom_continuous = (
+                zoom_spaces = (
+                    f"<tt:DefaultAbsoluteZoomPositionSpace>{ZOOM_POSITION}"
+                    "</tt:DefaultAbsoluteZoomPositionSpace>"
+                    f"<tt:DefaultRelativeZoomTranslationSpace>{ZOOM_TRANSLATION}"
+                    "</tt:DefaultRelativeZoomTranslationSpace>"
                     f"<tt:DefaultContinuousZoomVelocitySpace>{ZOOM_VELOCITY}"
                     "</tt:DefaultContinuousZoomVelocitySpace>"
                 )
@@ -117,7 +121,7 @@ class CameraRuntime:
                 f"<tt:NodeToken>{NODE}</tt:NodeToken>"
                 f"<tt:DefaultRelativePanTiltTranslationSpace>{FOV}</tt:DefaultRelativePanTiltTranslationSpace>"
                 f"<tt:DefaultContinuousPanTiltVelocitySpace>{GENERIC_VELOCITY}</tt:DefaultContinuousPanTiltVelocitySpace>"
-                f"{zoom_continuous}"
+                f"{zoom_spaces}"
                 "<tt:DefaultPTZSpeed><tt:PanTilt x=\"0.5\" y=\"0.5\" space=\""
                 f"{GENERIC_SPEED}\"/><tt:Zoom x=\"0.5\" space=\"{ZOOM_SPEED}\"/>"
                 "</tt:DefaultPTZSpeed>"
