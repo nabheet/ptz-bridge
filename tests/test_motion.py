@@ -220,3 +220,27 @@ async def test_real_preset_resolves_name_to_token() -> None:
     await presets.goto_preset("home")
 
     assert ("goto", "5") in backend.calls
+
+
+@pytest.mark.asyncio
+async def test_failed_homing_leaves_camera_in_place() -> None:
+    class FailingHomer:
+        async def home(self) -> bool:
+            return False
+
+    backend = FakeBackend()
+    backend.capabilities.position = False
+    backend.capabilities.presets = False
+    mover = Mover(backend, CalibrationConfig(pan_seconds_per_fov=0.01))
+    from ptz_bridge.presets import PresetManager
+
+    presets = PresetManager(
+        backend,
+        mover,
+        presets={"home": {"pan": 0.0, "tilt": 0.0}},
+        homer=FailingHomer(),
+    )
+
+    await presets.goto_preset("home")
+
+    assert backend.calls == []

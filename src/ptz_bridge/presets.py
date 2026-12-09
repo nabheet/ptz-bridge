@@ -103,7 +103,8 @@ class PresetManager:
                 await reset_zoom()
             if await self.homer.home():
                 return
-            logger.warning("homing failed for %s; falling back to dead reckoning", token)
+            logger.warning("homing failed for %s; leaving the camera in place", token)
+            return
         if self.backend.capabilities.presets:
             presets = await self.backend.get_presets()
             match = next((item for item in presets if item.token == token), None)
