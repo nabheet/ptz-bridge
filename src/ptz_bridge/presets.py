@@ -4,6 +4,9 @@ import json
 import logging
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from xml.sax.saxutils import escape
+
+import httpx
 
 from .backend.base import Backend, BackendError, Unsupported
 from .models import Preset, PtzStatus
@@ -30,10 +33,16 @@ class PresetManager:
         presets: dict[str, dict[str, float]] | None = None,
         state_path: str | None = None,
         homer=None,
+        home_preset: int | None = None,
+        preset_url: str | None = None,
+        preset_profile: str = "000",
     ) -> None:
         self.backend = backend
         self.mover = mover
         self.homer = homer
+        self.home_preset = home_preset
+        self.preset_url = preset_url
+        self.preset_profile = preset_profile
         self.state_path = Path(state_path) if state_path else None
         self._virtual: dict[str, VirtualPreset] = {}
         self._next_token = 1
@@ -97,6 +106,13 @@ class PresetManager:
 
     async def goto_preset(self, token: str) -> None:
         logger.debug("goto preset %s", token)
+        if (
+            token.lower() == "home"
+            and self.home_preset is not None
+            and self.preset_url is not None
+        ):
+            await self._goto_home_preset()
+            return
         if self.homer is not None and await self._is_home(token):
             reset_zoom = getattr(self.mover, "reset_zoom", None)
             if reset_zoom is not None and self.backend.capabilities.zoom:
@@ -126,6 +142,29 @@ class PresetManager:
         await self.mover.move_to(
             PtzStatus(pan=preset.pan, tilt=preset.tilt, zoom=preset.zoom)
         )
+
+    async def _goto_home_preset(self) -> None:
+        assert self.home_preset is not None
+        assert self.preset_url is not None
+        body = (
+            '<?xml version="1.0"?>'
+            '<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope"><s:Body>'
+            '<tptz:GotoPreset xmlns:tptz="http://www.onvif.org/ver20/ptz/wsdl">'
+            f"<tptz:ProfileToken>{escape(self.preset_profile)}</tptz:ProfileToken>"
+            f"<tptz:PresetToken>{self.home_preset}</tptz:PresetToken>"
+            "</tptz:GotoPreset></s:Body></s:Envelope>"
+        )
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response = await client.post(
+                self.preset_url,
+                content=body,
+                headers={"Content-Type": "application/soap+xml"},
+            )
+        if response.status_code != 200 or "GotoPresetResponse" not in response.text:
+            raise BackendError(
+                f"home preset recall failed: HTTP {response.status_code}"
+            )
+        logger.info("recalled home preset %s", self.home_preset)
 
     async def _is_home(self, token: str) -> bool:
         if self.backend.capabilities.presets:

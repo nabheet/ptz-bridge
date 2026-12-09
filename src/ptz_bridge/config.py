@@ -72,6 +72,9 @@ class CameraConfig:
     goolink_port: int = 30000
     goolink_login_file: str | None = None
     goolink_step_interval: float = 0.25
+    home_preset: int | None = None
+    preset_url: str | None = None
+    preset_profile: str = "000"
     homing: HomingConfig | None = None
 
 

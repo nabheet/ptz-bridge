@@ -396,6 +396,9 @@ class Bridge:
                 presets=camera.presets,
                 state_path=camera.state_path,
                 homer=homer,
+                home_preset=camera.home_preset,
+                preset_url=camera.preset_url,
+                preset_profile=camera.preset_profile,
             )
             runtime = CameraRuntime(camera, backend, mover, presets)
             runner = web.AppRunner(make_app(runtime))
