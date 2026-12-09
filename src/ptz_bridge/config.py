@@ -130,6 +130,13 @@ def _camera_from_dict(name: str, data: dict) -> CameraConfig:
         goolink_port=int(goolink.get("port", 30000)),
         goolink_login_file=goolink.get("login_file"),
         goolink_step_interval=float(goolink.get("step_interval", 0.25)),
+        home_preset=(
+            int(data["home_preset"])
+            if data.get("home_preset") is not None
+            else None
+        ),
+        preset_url=data.get("preset_url"),
+        preset_profile=data.get("preset_profile", "000"),
         homing=_homing_from_dict(homing_data) if homing_data else None,
     )
 
