@@ -152,3 +152,34 @@ def test_marker_measures_shift(tmp_path) -> None:
     assert dx == pytest.approx(36, abs=1.0)
     assert dy == pytest.approx(-18, abs=1.0)
     assert score > 0.5
+
+
+@pytest.mark.asyncio
+async def test_refresh_writes_reference(tmp_path, monkeypatch) -> None:
+    reference = make_image(seed=11)
+    path = tmp_path / "reference.jpg"
+    cv2.imwrite(str(path), reference)
+    config = HomingConfig(
+        references=[str(path)],
+        snapshot_url="http://example.invalid",
+        refresh_score=0.5,
+    )
+    homer = Homer("test", config, FakeMover())
+    homer.load()
+
+    calls = []
+    monkeypatch.setattr(
+        "ptz_bridge.homing.cv2.imwrite", lambda p, img, *a: calls.append(p) or True
+    )
+
+    async def fake_fetch():
+        return make_image(seed=12)
+
+    monkeypatch.setattr(homer, "_fetch", fake_fetch)
+
+    await homer._refresh(0.9)
+    assert calls == [str(path)]
+
+    calls.clear()
+    await homer._refresh(0.2)
+    assert calls == []

@@ -100,6 +100,7 @@ class Homer:
             )
             if within and score >= self.config.threshold:
                 logger.info("camera %s homed (shift %.1f,%.1f)", self.name, dx, dy)
+                await self._refresh(score)
                 return True
             floor = (
                 self.config.marker_threshold
@@ -216,6 +217,19 @@ class Homer:
             best_score,
         )
         return best_score
+
+    async def _refresh(self, score: float) -> None:
+        if not self.config.refresh or score < self.config.refresh_score:
+            return
+        path = self.config.references[0]
+        try:
+            image = await self._fetch()
+            if cv2.imwrite(path, image, [cv2.IMWRITE_JPEG_QUALITY, 92]):
+                logger.info("camera %s refreshed homing reference %s", self.name, path)
+            else:
+                logger.warning("camera %s could not write homing reference %s", self.name, path)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("camera %s could not refresh homing reference: %s", self.name, exc)
 
     async def _fetch(self) -> np.ndarray:
         async with httpx.AsyncClient(timeout=self.config.timeout) as client:

@@ -46,6 +46,8 @@ class HomingConfig:
     mask_bottom_width: float = 0.35
     marker: list[float] | None = None
     marker_threshold: float = 0.15
+    refresh: bool = True
+    refresh_score: float = 0.60
 
 
 @dataclass(slots=True)
