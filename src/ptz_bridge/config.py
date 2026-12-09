@@ -20,6 +20,7 @@ class CalibrationConfig:
     min_pulse: float = 0.0
     continuous_scale: float = 1.0
     manual_seconds: float = 0.0
+    zoom_seconds_per_range: float = 5.0
     invert_pan: bool = False
     invert_tilt: bool = False
 

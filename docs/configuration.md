@@ -96,6 +96,7 @@ Frigate can initialize relative moves, and `home` is tracked in memory.
 | `min_pulse` | shortest pulse the camera will actually act on, in seconds |
 | `continuous_scale` | speed scale for manual continuous moves (1.0 = full) |
 | `manual_seconds` | maximum duration of one manual move (0 = no cap) |
+| `zoom_seconds_per_range` | seconds of zoom movement to traverse the full zoom range |
 | `invert_pan` | flip the pan direction for cameras that move the wrong way |
 | `invert_tilt` | flip the tilt direction |
 
@@ -160,6 +161,29 @@ is held; raise it to make a short press send a single step:
       step_interval: 0.8
 ```
 If the camera password changes, re-capture and update the secret.
+
+### Autotrack zoom
+
+Frigate can ask the camera to zoom while it tracks an object. Use relative
+zooming so the bridge does not need a zoom position readout:
+
+```yaml
+      autotracking:
+        enabled: true
+        zooming: relative
+        zoom_factor: 0.25
+```
+
+`zoom_factor` controls how aggressively Frigate zooms in: lower values keep
+more scene in view. Frigate sends each zoom request as a fraction of the full
+range. The bridge holds the GooLink zoom for
+`fraction * zoom_seconds_per_range`, then sends the stop frame. Measure
+`zoom_seconds_per_range` by timing one full zoom-out-to-max move; a short hold
+is not linear, so a value measured from a full move tracks better.
+
+The bridge tracks an estimated zoom position and reports it in `GetStatus`, so
+Frigate can reason about the current level. Before visual homing it zooms back
+out to the widest setting, because the reference frames are captured wide.
 
 ## Visual homing
 

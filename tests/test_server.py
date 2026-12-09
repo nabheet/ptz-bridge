@@ -49,6 +49,20 @@ RELATIVE = """<?xml version="1.0"?><s:Envelope
  space="http://www.onvif.org/ver10/tptz/PanTiltSpaces/TranslationSpaceFov"/>
  </Translation></RelativeMove></s:Body></s:Envelope>"""
 
+RELATIVE_ZOOM = """<?xml version="1.0"?><s:Envelope
+ xmlns:s="http://www.w3.org/2003/05/soap-envelope"><s:Body>
+ <RelativeMove xmlns="http://www.onvif.org/ver20/ptz/wsdl"
+ xmlns:tt="http://www.onvif.org/ver10/schema">
+ <ProfileToken>PROFILE_000</ProfileToken><Translation>
+ <tt:Zoom x="0.4"
+ space="http://www.onvif.org/ver10/tptz/ZoomSpaces/ZoomTranslationGenericSpace"/>
+ </Translation></RelativeMove></s:Body></s:Envelope>"""
+
+CONFIGURATION_OPTIONS = """<?xml version="1.0"?><s:Envelope
+ xmlns:s="http://www.w3.org/2003/05/soap-envelope"><s:Body>
+ <GetConfigurationOptions xmlns="http://www.onvif.org/ver20/ptz/wsdl">
+ <ConfigurationToken>PTZ_000</ConfigurationToken></GetConfigurationOptions></s:Body></s:Envelope>"""
+
 
 def make_runtime() -> tuple[CameraRuntime, FakeBackend]:
     backend = FakeBackend()
@@ -58,6 +72,7 @@ def make_runtime() -> tuple[CameraRuntime, FakeBackend]:
             pan_seconds_per_fov=0.1,
             tilt_seconds_per_fov=0.1,
             latency=0.0,
+            zoom_seconds_per_range=0.01,
         ),
     )
     presets = PresetManager(backend, mover)
@@ -161,6 +176,66 @@ async def test_absolute_zoom_reaches_backend() -> None:
         )
     assert response.status == 200
     assert ("absolute_zoom", 0.4) in backend.calls
+
+
+@pytest.mark.asyncio
+async def test_relative_zoom_reaches_backend() -> None:
+    runtime, backend = make_runtime()
+    backend.capabilities = Capabilities(zoom=True)
+    async with TestClient(TestServer(make_app(runtime))) as client:
+        response = await client.post(
+            "/onvif/ptz_service",
+            data=RELATIVE_ZOOM,
+            headers={"Content-Type": "application/soap+xml"},
+        )
+    assert response.status == 200
+    assert ("zoom", 1.0) in backend.calls
+    assert ("stop",) in backend.calls
+    assert runtime.mover.zoom_position == pytest.approx(0.4)
+
+
+@pytest.mark.asyncio
+async def test_relative_zoom_space_uses_translation_uri() -> None:
+    runtime, backend = make_runtime()
+    backend.capabilities = Capabilities(zoom=True)
+    async with TestClient(TestServer(make_app(runtime))) as client:
+        response = await client.post(
+            "/onvif/ptz_service",
+            data=CONFIGURATION_OPTIONS,
+            headers={"Content-Type": "application/soap+xml"},
+        )
+        text = await response.text()
+    assert response.status == 200
+    assert "RelativeZoomTranslationSpace" in text
+    assert "ZoomTranslationGenericSpace" in text
+
+
+@pytest.mark.asyncio
+async def test_status_reports_zoom_without_readout() -> None:
+    class ZoomBackend(FakeBackend):
+        capabilities = Capabilities(position=False, zoom=True)
+
+        async def get_status(self) -> PtzStatus:
+            return PtzStatus()
+
+    backend = ZoomBackend()
+    mover = Mover(backend, CalibrationConfig(latency=0.0))
+    runtime = CameraRuntime(
+        CameraConfig(name="test", port=0),
+        backend,
+        mover,
+        PresetManager(backend, mover),
+    )
+    async with TestClient(TestServer(make_app(runtime))) as client:
+        response = await client.post(
+            "/onvif/ptz_service",
+            data=STATUS,
+            headers={"Content-Type": "application/soap+xml"},
+        )
+        text = await response.text()
+    assert response.status == 200
+    assert "<tt:Zoom" in text
+    assert 'x="0.0"' in text
 
 
 @pytest.mark.asyncio

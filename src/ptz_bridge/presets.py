@@ -98,6 +98,9 @@ class PresetManager:
     async def goto_preset(self, token: str) -> None:
         logger.debug("goto preset %s", token)
         if self.homer is not None and await self._is_home(token):
+            reset_zoom = getattr(self.mover, "reset_zoom", None)
+            if reset_zoom is not None and self.backend.capabilities.zoom:
+                await reset_zoom()
             if await self.homer.home():
                 return
             logger.warning("homing failed for %s; falling back to dead reckoning", token)

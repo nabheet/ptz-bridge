@@ -174,3 +174,33 @@ async def test_manual_seconds_caps_continuous_move() -> None:
     assert mover._task is not None
     mover._task.cancel()
     await asyncio.sleep(0)
+
+
+@pytest.mark.asyncio
+async def test_relative_zoom_tracks_position_and_stops() -> None:
+    backend = FakeBackend()
+    mover = Mover(backend, CalibrationConfig(zoom_seconds_per_range=0.01))
+
+    await mover.relative_zoom(0.5)
+
+    assert ("zoom", 1.0) in backend.calls
+    assert ("stop",) in backend.calls
+    assert mover.zoom_position == pytest.approx(0.5)
+
+    await mover.relative_zoom(-0.2)
+
+    assert ("zoom", -1.0) in backend.calls
+    assert mover.zoom_position == pytest.approx(0.3)
+
+
+@pytest.mark.asyncio
+async def test_reset_zoom_returns_to_widest() -> None:
+    backend = FakeBackend()
+    mover = Mover(backend, CalibrationConfig(zoom_seconds_per_range=0.01))
+    mover.zoom_position = 0.6
+
+    await mover.reset_zoom()
+
+    assert ("zoom", -1.0) in backend.calls
+    assert ("stop",) in backend.calls
+    assert mover.zoom_position == 0.0
