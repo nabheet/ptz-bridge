@@ -105,7 +105,16 @@ class PresetManager:
                 return
             logger.warning("homing failed for %s; falling back to dead reckoning", token)
         if self.backend.capabilities.presets:
-            await self.backend.goto_preset(token)
+            presets = await self.backend.get_presets()
+            match = next((item for item in presets if item.token == token), None)
+            if match is None:
+                match = next(
+                    (item for item in presets if item.name.lower() == token.lower()),
+                    None,
+                )
+            if match is None:
+                raise BackendError(f"unknown preset {token}")
+            await self.backend.goto_preset(match.token)
             return
         preset = self._find(token)
         if preset is None:
