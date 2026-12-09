@@ -18,3 +18,9 @@ def test_configure_logging_accepts_names_and_numbers() -> None:
     assert logging.getLogger().level == logging.DEBUG
     configure_logging(logging.WARNING)
     assert logging.getLogger().level == logging.WARNING
+
+
+def test_configure_logging_silences_http_clients() -> None:
+    configure_logging("debug")
+    assert logging.getLogger("httpx").level == logging.WARNING
+    assert logging.getLogger("httpcore").level == logging.WARNING

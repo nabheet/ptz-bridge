@@ -38,3 +38,6 @@ def configure_logging(level: str | int | None = None) -> None:
         format="%(asctime)s %(levelname)-8s %(name)s: %(message)s",
         force=True,
     )
+    # httpx logs full request URLs, which can contain camera credentials.
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
