@@ -63,6 +63,11 @@ CONFIGURATION_OPTIONS = """<?xml version="1.0"?><s:Envelope
  <GetConfigurationOptions xmlns="http://www.onvif.org/ver20/ptz/wsdl">
  <ConfigurationToken>PTZ_000</ConfigurationToken></GetConfigurationOptions></s:Body></s:Envelope>"""
 
+PROFILES = """<?xml version="1.0"?><s:Envelope
+ xmlns:s="http://www.w3.org/2003/05/soap-envelope"><s:Body>
+ <GetProfiles
+ xmlns="http://www.onvif.org/ver10/media/wsdl"/></s:Body></s:Envelope>"""
+
 
 def make_runtime() -> tuple[CameraRuntime, FakeBackend]:
     backend = FakeBackend()
@@ -192,6 +197,22 @@ async def test_relative_zoom_reaches_backend() -> None:
     assert ("zoom", 1.0) in backend.calls
     assert ("stop",) in backend.calls
     assert runtime.mover.zoom_position == pytest.approx(0.4)
+
+
+@pytest.mark.asyncio
+async def test_profiles_advertise_relative_zoom_space() -> None:
+    runtime, backend = make_runtime()
+    backend.capabilities = Capabilities(zoom=True)
+    async with TestClient(TestServer(make_app(runtime))) as client:
+        response = await client.post(
+            "/onvif/media_service",
+            data=PROFILES,
+            headers={"Content-Type": "application/soap+xml"},
+        )
+        text = await response.text()
+    assert response.status == 200
+    assert "DefaultRelativeZoomTranslationSpace" in text
+    assert "ZoomTranslationGenericSpace" in text
 
 
 @pytest.mark.asyncio
