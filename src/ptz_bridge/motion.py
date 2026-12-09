@@ -28,6 +28,7 @@ class Mover:
         self._home: tuple[float, float] | None = None
         self._pan_seconds = 0.0
         self._tilt_seconds = 0.0
+        self.zoom_position = 0.0
 
     @property
     def moving(self) -> bool:
@@ -69,6 +70,38 @@ class Mover:
                 )
             self._pan_seconds += dx * self.calibration.pan_seconds_per_fov
             self._tilt_seconds += dy * self.calibration.tilt_seconds_per_fov
+
+    async def relative_zoom(self, dz: float) -> None:
+        """Zoom by a fraction of the full range (-1 to 1)."""
+        if math.isclose(dz, 0.0, abs_tol=1e-6):
+            return
+        method = getattr(self.backend, "continuous_zoom", None)
+        if method is None:
+            raise Unsupported("backend does not support zoom")
+        seconds = abs(dz) * self.calibration.zoom_seconds_per_range
+        logger.debug("relative zoom dz=%.4f seconds=%.2f", dz, seconds)
+        async with self._lock:
+            await method(math.copysign(1.0, dz))
+            try:
+                await asyncio.sleep(seconds)
+            finally:
+                await self.backend.stop()
+            self.zoom_position = min(1.0, max(0.0, self.zoom_position + dz))
+
+    async def reset_zoom(self) -> None:
+        """Return to the widest zoom before homing."""
+        method = getattr(self.backend, "continuous_zoom", None)
+        if method is None:
+            self.zoom_position = 0.0
+            return
+        logger.debug("resetting zoom from %.2f", self.zoom_position)
+        async with self._lock:
+            await method(-1.0)
+            try:
+                await asyncio.sleep(self.calibration.zoom_seconds_per_range)
+            finally:
+                await self.backend.stop()
+            self.zoom_position = 0.0
 
     async def move_generic(self, dx: float, dy: float) -> None:
         """Move by generic ONVIF units (-1..1)."""

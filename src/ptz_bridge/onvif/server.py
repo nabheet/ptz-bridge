@@ -25,6 +25,7 @@ GENERIC_POSITION = "http://www.onvif.org/ver10/tptz/PanTiltSpaces/PositionGeneri
 GENERIC_VELOCITY = "http://www.onvif.org/ver10/tptz/PanTiltSpaces/VelocityGenericSpace"
 GENERIC_SPEED = "http://www.onvif.org/ver10/tptz/PanTiltSpaces/GenericSpeedSpace"
 ZOOM_POSITION = "http://www.onvif.org/ver10/tptz/ZoomSpaces/PositionGenericSpace"
+ZOOM_TRANSLATION = "http://www.onvif.org/ver10/tptz/ZoomSpaces/ZoomTranslationGenericSpace"
 ZOOM_VELOCITY = "http://www.onvif.org/ver10/tptz/ZoomSpaces/VelocityGenericSpace"
 ZOOM_SPEED = "http://www.onvif.org/ver10/tptz/ZoomSpaces/ZoomGenericSpeedSpace"
 
@@ -189,13 +190,17 @@ class CameraRuntime:
         if operation == "RelativeMove":
             translation = soap.child(element, "Translation")
             pan_tilt = _pan_tilt(translation)
-            if pan_tilt is None:
-                return "<tptz:RelativeMoveResponse/>"
-            dx, dy, space = pan_tilt
-            if (space or "").endswith("TranslationSpaceFov"):
-                await self.mover.move_fov(dx, dy)
-            else:
-                await self.mover.move_generic(dx, dy)
+            zoom = _zoom(translation)
+            if pan_tilt is not None:
+                dx, dy, space = pan_tilt
+                if (space or "").endswith("TranslationSpaceFov"):
+                    await self.mover.move_fov(dx, dy)
+                else:
+                    await self.mover.move_generic(dx, dy)
+            if zoom is not None:
+                if not self.backend.capabilities.zoom:
+                    raise Unsupported("relative zoom is not supported")
+                await self.mover.relative_zoom(zoom)
             return "<tptz:RelativeMoveResponse/>"
         if operation == "AbsoluteMove":
             position = soap.child(element, "Position")
@@ -257,19 +262,20 @@ class CameraRuntime:
             # Cameras without a real readout still need a position element.
             pan = 0.0 if pan is None else pan
             tilt = 0.0 if tilt is None else tilt
-        position = ""
+        zoom = status.zoom
+        if zoom is None and self.backend.capabilities.zoom:
+            # Frigate reads Position.Zoom.x whenever zooming is enabled.
+            zoom = self.mover.zoom_position
+        parts = []
         if pan is not None or tilt is not None:
-            position = (
-                "<tt:Position><tt:PanTilt "
+            parts.append(
+                "<tt:PanTilt "
                 f'x="{pan or 0.0}" y="{tilt or 0.0}" '
                 f'space="{GENERIC_POSITION}"/>'
-                + (
-                    f'<tt:Zoom x="{status.zoom or 0.0}" space="{ZOOM_POSITION}"/>'
-                    if status.zoom is not None
-                    else ""
-                )
-                + "</tt:Position>"
             )
+        if zoom is not None:
+            parts.append(f'<tt:Zoom x="{zoom}" space="{ZOOM_POSITION}"/>')
+        position = f"<tt:Position>{''.join(parts)}</tt:Position>" if parts else ""
         now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         return (
             "<tptz:GetStatusResponse><tptz:PTZStatus>"
@@ -483,7 +489,7 @@ def _get_nodes(zoom: bool) -> str:
     if zoom:
         spaces += (
             "<tt:RelativeZoomTranslationSpace>"
-            f"<tt:URI>{ZOOM_POSITION}</tt:URI>"
+            f"<tt:URI>{ZOOM_TRANSLATION}</tt:URI>"
             "<tt:XRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>"
             "</tt:RelativeZoomTranslationSpace>"
         )
@@ -535,7 +541,7 @@ def _get_configurations(zoom: bool) -> str:
             "</tt:DefaultAbsoluteZoomPositionSpace>"
         )
         zoom_relative = (
-            f"<tt:DefaultRelativeZoomTranslationSpace>{ZOOM_POSITION}"
+            f"<tt:DefaultRelativeZoomTranslationSpace>{ZOOM_TRANSLATION}"
             "</tt:DefaultRelativeZoomTranslationSpace>"
         )
         zoom_continuous = (
@@ -585,7 +591,7 @@ def _get_configuration_options(zoom: bool) -> str:
         )
         zoom_relative = (
             "<tt:RelativeZoomTranslationSpace>"
-            f"<tt:URI>{ZOOM_POSITION}</tt:URI>"
+            f"<tt:URI>{ZOOM_TRANSLATION}</tt:URI>"
             "<tt:XRange><tt:Min>-1.0</tt:Min><tt:Max>1.0</tt:Max></tt:XRange>"
             "</tt:RelativeZoomTranslationSpace>"
         )
