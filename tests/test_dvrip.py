@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from ptz_bridge.backend.dvrip import DvripBackend, _address, _direction, sofia_hash
 
 
@@ -27,3 +29,31 @@ def test_address_with_and_without_scheme() -> None:
 def test_no_zoom_or_position() -> None:
     assert DvripBackend.capabilities.zoom is False
     assert DvripBackend.capabilities.position is False
+
+
+@pytest.mark.asyncio
+async def test_stop_sends_stop_pattern() -> None:
+    class FakeClient:
+        session = 1
+
+        def __init__(self) -> None:
+            self.calls: list[tuple[str, int, int, str]] = []
+
+        async def ptz(
+            self, command: str, preset: int, step: int = 3, pattern: str = "Start"
+        ) -> None:
+            self.calls.append((command, preset, step, pattern))
+
+        async def close(self) -> None:
+            return None
+
+    client = FakeClient()
+    backend = DvripBackend(client)
+
+    await backend.continuous_move(0.5, 0.0)
+    await backend.stop()
+
+    assert client.calls == [
+        ("DirectionRight", 65535, 3, "Start"),
+        ("DirectionRight", 65535, 3, "Stop"),
+    ]
