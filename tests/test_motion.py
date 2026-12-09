@@ -244,3 +244,29 @@ async def test_failed_homing_leaves_camera_in_place() -> None:
     await presets.goto_preset("home")
 
     assert backend.calls == []
+
+
+@pytest.mark.asyncio
+async def test_home_preset_bypasses_homing(monkeypatch) -> None:
+    backend = FakeBackend()
+    mover = Mover(backend, CalibrationConfig())
+    from ptz_bridge.presets import PresetManager
+
+    calls = []
+
+    async def fake_goto(self) -> None:
+        calls.append("preset")
+
+    monkeypatch.setattr(PresetManager, "_goto_home_preset", fake_goto)
+    presets = PresetManager(
+        backend,
+        mover,
+        home_preset=3,
+        preset_url="http://example.invalid",
+        homer=object(),
+    )
+
+    await presets.goto_preset("home")
+
+    assert calls == ["preset"]
+    assert backend.calls == []
