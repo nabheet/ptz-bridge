@@ -143,3 +143,25 @@ def test_homing_references_list_is_parsed(tmp_path: Path) -> None:
         "/state/garage-home.jpg",
         "/state/garage-home-night.jpg",
     ]
+
+
+def test_preset_config_is_parsed(tmp_path: Path) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        "\n".join(
+            [
+                "cameras:",
+                "  front_door:",
+                "    port: 8892",
+                "    driver: dvrip",
+                "    home_preset: 3",
+                "    preset_url: http://192.0.2.10:8899/onvif/ptz_service",
+                "    preset_profile: '000'",
+            ]
+        )
+        + "\n"
+    )
+    camera = load_config(path).cameras[0]
+    assert camera.home_preset == 3
+    assert camera.preset_url == "http://192.0.2.10:8899/onvif/ptz_service"
+    assert camera.preset_profile == "000"
