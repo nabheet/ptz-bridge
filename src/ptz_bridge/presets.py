@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from dataclasses import asdict, dataclass
@@ -154,17 +155,27 @@ class PresetManager:
             f"<tptz:PresetToken>{self.home_preset}</tptz:PresetToken>"
             "</tptz:GotoPreset></s:Body></s:Envelope>"
         )
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            response = await client.post(
-                self.preset_url,
-                content=body,
-                headers={"Content-Type": "application/soap+xml"},
-            )
-        if response.status_code != 200 or "GotoPresetResponse" not in response.text:
-            raise BackendError(
-                f"home preset recall failed: HTTP {response.status_code}"
-            )
-        logger.info("recalled home preset %s", self.home_preset)
+        last_error: object = None
+        for attempt in range(3):
+            try:
+                async with httpx.AsyncClient(timeout=10.0) as client:
+                    response = await client.post(
+                        self.preset_url,
+                        content=body,
+                        headers={"Content-Type": "application/soap+xml"},
+                    )
+                if (
+                    response.status_code == 200
+                    and "GotoPresetResponse" in response.text
+                ):
+                    logger.info("recalled home preset %s", self.home_preset)
+                    return
+                last_error = f"HTTP {response.status_code}"
+            except httpx.HTTPError as exc:
+                last_error = exc
+            if attempt < 2:
+                await asyncio.sleep(0.5)
+        raise BackendError(f"home preset recall failed: {last_error}")
 
     async def _is_home(self, token: str) -> bool:
         if self.backend.capabilities.presets:
