@@ -91,13 +91,19 @@ class CameraRuntime:
 
     async def media(self, operation: str, element, base: str) -> str:
         if operation in {"GetProfiles", "GetProfile"}:
-            zoom_spaces = ""
+            zoom_absolute = ""
+            zoom_relative = ""
+            zoom_continuous = ""
             if self.backend.capabilities.zoom:
-                zoom_spaces = (
+                zoom_absolute = (
                     f"<tt:DefaultAbsoluteZoomPositionSpace>{ZOOM_POSITION}"
                     "</tt:DefaultAbsoluteZoomPositionSpace>"
+                )
+                zoom_relative = (
                     f"<tt:DefaultRelativeZoomTranslationSpace>{ZOOM_TRANSLATION}"
                     "</tt:DefaultRelativeZoomTranslationSpace>"
+                )
+                zoom_continuous = (
                     f"<tt:DefaultContinuousZoomVelocitySpace>{ZOOM_VELOCITY}"
                     "</tt:DefaultContinuousZoomVelocitySpace>"
                 )
@@ -119,9 +125,11 @@ class CameraRuntime:
                 f"<tt:PTZConfiguration token=\"{CONFIG}\">"
                 "<tt:Name>PTZ</tt:Name><tt:UseCount>1</tt:UseCount>"
                 f"<tt:NodeToken>{NODE}</tt:NodeToken>"
+                f"{zoom_absolute}"
                 f"<tt:DefaultRelativePanTiltTranslationSpace>{FOV}</tt:DefaultRelativePanTiltTranslationSpace>"
+                f"{zoom_relative}"
                 f"<tt:DefaultContinuousPanTiltVelocitySpace>{GENERIC_VELOCITY}</tt:DefaultContinuousPanTiltVelocitySpace>"
-                f"{zoom_spaces}"
+                f"{zoom_continuous}"
                 "<tt:DefaultPTZSpeed><tt:PanTilt x=\"0.5\" y=\"0.5\" space=\""
                 f"{GENERIC_SPEED}\"/><tt:Zoom x=\"0.5\" space=\"{ZOOM_SPEED}\"/>"
                 "</tt:DefaultPTZSpeed>"
