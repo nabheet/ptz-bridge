@@ -142,6 +142,12 @@ class Mover:
         await self.move_generic(dx, dy)
 
     async def move_to(self, target: PtzStatus) -> None:
+        if self.backend.capabilities.absolute:
+            if target.pan is None or target.tilt is None:
+                raise Unsupported("preset has no position")
+            logger.debug("absolute move to %.3f,%.3f", target.pan, target.tilt)
+            await self.backend.absolute_move(target.pan, target.tilt)
+            return
         current = await self.backend.get_status()
         if current.pan is None or current.tilt is None:
             raise Unsupported("camera does not report a position")
