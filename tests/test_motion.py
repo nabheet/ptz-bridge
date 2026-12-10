@@ -6,7 +6,7 @@ import pytest
 
 from ptz_bridge.backend.fake import FakeBackend
 from ptz_bridge.config import CalibrationConfig
-from ptz_bridge.models import Preset
+from ptz_bridge.models import Preset, PtzStatus
 from ptz_bridge.motion import Mover
 
 
@@ -270,3 +270,15 @@ async def test_home_preset_bypasses_homing(monkeypatch) -> None:
 
     assert calls == ["preset"]
     assert backend.calls == []
+
+
+@pytest.mark.asyncio
+async def test_move_to_uses_absolute_when_supported() -> None:
+    backend = FakeBackend()
+    backend.capabilities.absolute = True
+    backend.capabilities.position = True
+    mover = Mover(backend, CalibrationConfig())
+
+    await mover.move_to(PtzStatus(pan=0.3, tilt=-1.1))
+
+    assert ("absolute", 0.3, -1.1) in backend.calls
