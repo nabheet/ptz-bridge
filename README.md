@@ -20,7 +20,7 @@ Frigate autotracking requires:
 Many inexpensive PTZ cameras fail one or more of these. `ptz-bridge` supplies
 them in software:
 
-```
+```text
 Frigate ──ONVIF/FOV──> ptz-bridge ──> backend adapter ──> camera
                          │
                          ├─ FOV translation
@@ -36,8 +36,8 @@ Frigate needs no patches and no plugins (it has no plugin system). Point its
 ## Backends
 
 | Backend | Used for | Moves | Presets |
-|---|---|---|---|
-| `onvif` | generic ONVIF, Xiongmai, Fullhan, Tapo, Dahua | continuous / relative / absolute | pass-through |
+| --- | --- | --- | --- |
+| `onvif` | ONVIF, Xiongmai, Fullhan, Tapo, Dahua | continuous/relative/absolute | pass-through |
 | `foscam` | Foscam CGI (`CGIProxy.fcgi`) | continuous | real or virtual |
 | `dvrip` | Xiongmai DVRIP/Sofia on TCP 34567 | start/stop pulses | virtual |
 | `fake` | tests | simulated | virtual |
@@ -110,8 +110,8 @@ docker compose -f examples/docker-compose.yaml up -d
 ## Container image
 
 Published to GHCR as `ghcr.io/<owner>/ptz-bridge` on pushes to `main` and on
-`v*` tags, for `linux/amd64` and `linux/arm64`. Replace `<owner>` with the
-GitHub account or organization that owns the repository.
+semver tags (`v1.2.3`), for `linux/amd64` and `linux/arm64`. Replace `<owner>`
+with the GitHub account or organization that owns the repository.
 
 ```bash
 docker pull ghcr.io/<owner>/ptz-bridge:latest
