@@ -2,11 +2,11 @@
 
 ## Setup
 
-Requires Python 3.12 and [uv](https://docs.astral.sh/uv/).
+Requires Python 3.13 and [uv](https://docs.astral.sh/uv/).
 
 ```bash
 uv venv
-uv pip install -e '.[dev]'
+uv pip install -e '.[dev,homing]'
 ```
 
 ## Checks
