@@ -6,7 +6,7 @@ stderr, which Docker and systemd capture normally.
 ## Levels
 
 | Level | Use |
-|---|---|
+| --- | --- |
 | `error` | the bridge cannot continue |
 | `warning` | a camera or operation failed, but the process continues |
 | `info` | startup, listening ports, connections |

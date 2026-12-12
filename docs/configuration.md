@@ -13,7 +13,7 @@ server:
 ```
 
 | Key | Default | Description |
-|---|---|---|
+| --- | --- | --- |
 | `host` | `0.0.0.0` | address the ONVIF servers listen on |
 | `log_level` | `info` | `error`, `warning`, `info`, `debug`, or `trace` |
 
@@ -48,7 +48,7 @@ cameras:
 ```
 
 | Key | Required | Description |
-|---|---|---|
+| --- | --- | --- |
 | `port` | yes | ONVIF server port for this camera |
 | `driver` | no | `onvif` (default), `foscam`, or `dvrip` |
 | `url` | yes | camera endpoint; driver-specific |
@@ -87,7 +87,7 @@ Frigate can initialize relative moves, and `home` is tracked in memory.
 ### Calibration
 
 | Key | Meaning |
-|---|---|
+| --- | --- |
 | `pan_seconds_per_fov` | seconds of pan movement per 1.0 FOV unit |
 | `tilt_seconds_per_fov` | seconds of tilt movement per 1.0 FOV unit |
 | `pan_units_per_second` | generic units per second of pan |
@@ -160,6 +160,7 @@ is held; raise it to make a short press send a single step:
       login_file: /run/secrets/GOOLINK_LOGIN
       step_interval: 0.8
 ```
+
 If the camera password changes, re-capture and update the secret.
 
 ### Autotrack zoom
@@ -219,7 +220,7 @@ too far off to recognise, it pans in `search_step` increments up to
 `search_reach` before falling back to dead reckoning.
 
 | Key | Default | Meaning |
-|---|---|---|
+| --- | --- | --- |
 | `references` | required | one or more images of the home view |
 | `snapshot_url` | required | URL returning a JPEG of the current frame |
 | `settle` | `0.9` | seconds to wait after a move before measuring |
@@ -242,9 +243,9 @@ dominate the correlation. When `marker` is set, the bridge extracts that patch
 from the first reference and locates it in the live frame with template
 matching. A tree trunk, lamp post, or house corner is far more stable than the
 whole frame across lighting and season changes. If the marker scores below
-`marker_threshold`, the bridge falls back to full-frame correlation. Homing assumes the zoom is the same as the reference
-frame. `snapshot_url` may point at Frigate (`/api/<camera>/latest.jpg`) or at
-the camera's own snapshot endpoint.
+`marker_threshold`, the bridge falls back to full-frame correlation. Homing
+assumes the zoom is the same as the reference frame. `snapshot_url` may point at
+Frigate (`/api/<camera>/latest.jpg`) or at the camera's own snapshot endpoint.
 
 ## Security
 
