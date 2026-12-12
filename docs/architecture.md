@@ -12,7 +12,7 @@ Cheap cameras often fail one or more. `ptz-bridge` supplies them.
 
 ## Layers
 
-```
+```text
 Frigate
   │  ONVIF SOAP (FOV relative moves, MoveStatus, presets)
   ▼
@@ -36,7 +36,7 @@ Camera
 Frigate's FOV unit is defined so that `1.0` shifts the view by half a frame.
 The bridge maps that to a timed move:
 
-```
+```text
 seconds = abs(fov) * seconds_per_fov
 ```
 
