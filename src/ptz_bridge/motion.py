@@ -187,11 +187,15 @@ class Mover:
         if self._task is not None:
             self._task.cancel()
             self._task = None
-        await self.backend.stop()
-        self._moving = False
+        try:
+            await self.backend.stop()
+        finally:
+            self._moving = False
 
     async def _stop_after(self, seconds: float) -> None:
         await asyncio.sleep(seconds)
         self._task = None
-        await self.backend.stop()
-        self._moving = False
+        try:
+            await self.backend.stop()
+        finally:
+            self._moving = False
