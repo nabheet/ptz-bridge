@@ -38,9 +38,12 @@ def _session_id(reply: dict) -> int:
     if not isinstance(value, str):
         raise BackendError(f"DVRIP login returned no session: {_code(value)}")
     try:
-        return int(value, 16)
+        session = int(value, 16)
     except ValueError as error:
         raise BackendError(f"DVRIP login returned a bad session: {_code(value)}") from error
+    if not 0 < session <= 0xFFFFFFFF:
+        raise BackendError(f"DVRIP login returned a bad session: {_code(value)}")
+    return session
 
 
 def _alive_seconds(reply: dict) -> float:
@@ -48,6 +51,16 @@ def _alive_seconds(reply: dict) -> float:
         return max(5.0, float(reply.get("AliveInterval", 30)))
     except (TypeError, ValueError):
         return 30.0
+
+
+def _parse_reply(data: bytes) -> dict:
+    try:
+        reply = json.loads(data)
+    except json.JSONDecodeError as error:
+        raise BackendError(f"DVRIP returned invalid JSON: {error}") from error
+    if not isinstance(reply, dict):
+        raise BackendError("DVRIP reply was not a JSON object")
+    return reply
 
 
 def sofia_hash(password: str) -> str:
@@ -151,9 +164,9 @@ class DvripClient:
                 KEEPALIVE,
                 {"Name": "KeepAlive", "SessionID": f"0x{self.session:08X}"},
             )
-            if reply.get("Ret") not in (100, None):
+            if "Ret" in reply and reply["Ret"] != 100:
                 raise BackendError(
-                    f"DVRIP keepalive returned {_code(reply.get('Ret'))}"
+                    f"DVRIP keepalive returned {_code(reply['Ret'])}"
                 )
         except DvripConnectionLost as error:
             logger.warning(
@@ -205,10 +218,7 @@ class DvripClient:
             raise DvripConnectionLost(f"DVRIP connection lost: {error}") from error
         if data.endswith(b"\x0a\x00"):
             data = data[:-2]
-        try:
-            return json.loads(data)
-        except json.JSONDecodeError as error:
-            raise BackendError(f"DVRIP returned invalid JSON: {error}") from error
+        return _parse_reply(data)
 
     async def ptz(
         self, command: str, preset: int, step: int = 3, pattern: str = "Start"
@@ -261,23 +271,29 @@ class DvripBackend:
         return None
 
     async def close(self) -> None:
-        if self._direction is not None:
-            # Shutting down mid-move must not leave the motor running.
-            try:
-                await asyncio.wait_for(
-                    self._send(self._direction, preset=-1, step=self.step),
-                    timeout=5.0,
-                )
-                self._direction = None
-            except (TimeoutError, BackendError) as error:
-                logger.warning(
-                    "DVRIP could not release the camera before closing: %s", error
-                )
-        await self.client.close()
+        try:
+            if self._direction is not None:
+                # Shutting down mid-move must not leave the motor running.
+                try:
+                    await asyncio.wait_for(
+                        self._send(self._direction, preset=-1, step=self.step),
+                        timeout=5.0,
+                    )
+                    self._direction = None
+                except (TimeoutError, BackendError, OSError) as error:
+                    logger.warning(
+                        "DVRIP could not release the camera before closing: %s",
+                        error,
+                    )
+        finally:
+            await self.client.close()
 
     async def _ensure_connected(self) -> None:
         if self.client.session == 0:
-            await self.client.connect()
+            try:
+                await self.client.connect()
+            except OSError as error:
+                raise BackendError(f"DVRIP connect failed: {error}") from error
 
     async def get_status(self) -> PtzStatus:
         return PtzStatus(moving=self._moving)

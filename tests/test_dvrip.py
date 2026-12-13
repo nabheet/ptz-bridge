@@ -11,6 +11,7 @@ from ptz_bridge.backend.dvrip import (
     _alive_seconds,
     _code,
     _direction,
+    _parse_reply,
     _session_id,
     sofia_hash,
 )
@@ -248,4 +249,66 @@ async def test_close_releases_an_active_move() -> None:
     await backend.close()
 
     assert client.calls == [("DirectionLeft", -1, 3, "Start")]
+    assert client.closed is True
+
+
+def test_parse_reply_requires_an_object() -> None:
+    assert _parse_reply(b'{"Ret": 100}') == {"Ret": 100}
+    with pytest.raises(BackendError):
+        _parse_reply(b"[]")
+    with pytest.raises(BackendError):
+        _parse_reply(b"not json")
+
+
+def test_session_id_rejects_values_the_header_cannot_carry() -> None:
+    assert _session_id({"SessionID": "0x1f"}) == 0x1F
+    with pytest.raises(BackendError):
+        _session_id({"SessionID": "0x0"})
+    with pytest.raises(BackendError):
+        _session_id({"SessionID": "100000000"})
+    with pytest.raises(BackendError):
+        _session_id({"SessionID": "-1"})
+
+
+@pytest.mark.asyncio
+async def test_keepalive_treats_explicit_null_ret_as_failure(monkeypatch) -> None:
+    client = DvripClient("192.0.2.10", 34567, "admin", "secret")
+    client.session = 5
+    reconnected = False
+
+    async def null_request(message: int, payload: dict) -> dict:
+        return {"Ret": None}
+
+    async def fake_reconnect() -> None:
+        nonlocal reconnected
+        reconnected = True
+
+    monkeypatch.setattr(client, "_request", null_request)
+    monkeypatch.setattr(client, "_reconnect", fake_reconnect)
+
+    await client._keepalive_once()
+
+    assert reconnected is True
+
+
+@pytest.mark.asyncio
+async def test_close_always_closes_the_client() -> None:
+    class FakeClient:
+        session = 0
+
+        def __init__(self) -> None:
+            self.closed = False
+
+        async def connect(self) -> None:
+            raise OSError("network down")
+
+        async def close(self) -> None:
+            self.closed = True
+
+    client = FakeClient()
+    backend = DvripBackend(client)
+    backend._direction = "DirectionUp"
+
+    await backend.close()
+
     assert client.closed is True
