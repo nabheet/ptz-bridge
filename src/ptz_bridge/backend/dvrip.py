@@ -33,6 +33,23 @@ def _code(value: object) -> str:
     return text if len(text) <= 24 else f"{text[:21]}..."
 
 
+def _session_id(reply: dict) -> int:
+    value = reply.get("SessionID")
+    if not isinstance(value, str):
+        raise BackendError(f"DVRIP login returned no session: {_code(value)}")
+    try:
+        return int(value, 16)
+    except ValueError as error:
+        raise BackendError(f"DVRIP login returned a bad session: {_code(value)}") from error
+
+
+def _alive_seconds(reply: dict) -> float:
+    try:
+        return max(5.0, float(reply.get("AliveInterval", 30)))
+    except (TypeError, ValueError):
+        return 30.0
+
+
 def sofia_hash(password: str) -> str:
     """Xiongmai's obfuscated MD5 password hash."""
     digest = hashlib.md5(password.encode()).digest()
@@ -81,10 +98,14 @@ class DvripClient:
             if reply.get("Ret") != 100:
                 await self._close_socket()
                 raise BackendError(f"DVRIP login failed: {_code(reply.get('Ret'))}")
-            self.session = int(reply["SessionID"], 16)
-            self._alive_interval = max(
-                5.0, float(reply.get("AliveInterval", 30))
-            )
+            try:
+                session = _session_id(reply)
+                interval = _alive_seconds(reply)
+            except BackendError:
+                await self._close_socket()
+                raise
+            self.session = session
+            self._alive_interval = interval
         logger.info("DVRIP connected to %s:%d", self.host, self.port)
         if keepalive and self._keepalive is None:
             self._keepalive = asyncio.create_task(self._keepalive_loop())
@@ -126,10 +147,14 @@ class DvripClient:
         """One heartbeat; a dead or unusable socket is replaced."""
         trace(logger, "DVRIP keepalive")
         try:
-            await self._request(
+            reply = await self._request(
                 KEEPALIVE,
                 {"Name": "KeepAlive", "SessionID": f"0x{self.session:08X}"},
             )
+            if reply.get("Ret") not in (100, None):
+                raise BackendError(
+                    f"DVRIP keepalive returned {_code(reply.get('Ret'))}"
+                )
         except DvripConnectionLost as error:
             logger.warning(
                 "DVRIP keepalive lost the connection (%s); reconnecting", error
@@ -236,6 +261,18 @@ class DvripBackend:
         return None
 
     async def close(self) -> None:
+        if self._direction is not None:
+            # Shutting down mid-move must not leave the motor running.
+            try:
+                await asyncio.wait_for(
+                    self._send(self._direction, preset=-1, step=self.step),
+                    timeout=5.0,
+                )
+                self._direction = None
+            except (TimeoutError, BackendError) as error:
+                logger.warning(
+                    "DVRIP could not release the camera before closing: %s", error
+                )
         await self.client.close()
 
     async def _ensure_connected(self) -> None:

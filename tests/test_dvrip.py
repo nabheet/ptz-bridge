@@ -8,8 +8,10 @@ from ptz_bridge.backend.dvrip import (
     DvripClient,
     DvripConnectionLost,
     _address,
+    _alive_seconds,
     _code,
     _direction,
+    _session_id,
     sofia_hash,
 )
 
@@ -182,3 +184,68 @@ async def test_keepalive_reconnects_after_unusable_reply(monkeypatch) -> None:
 
     assert reconnected is True
     assert client.session == 0
+
+
+def test_session_id_rejects_bad_login_replies() -> None:
+    assert _session_id({"SessionID": "0x1f"}) == 0x1F
+    with pytest.raises(BackendError):
+        _session_id({})
+    with pytest.raises(BackendError):
+        _session_id({"SessionID": "not-hex"})
+    with pytest.raises(BackendError):
+        _session_id({"SessionID": 31})
+
+
+def test_alive_seconds_handles_bad_interval() -> None:
+    assert _alive_seconds({"AliveInterval": 45}) == 45.0
+    assert _alive_seconds({"AliveInterval": "nonsense"}) == 30.0
+    assert _alive_seconds({"AliveInterval": 1}) == 5.0
+
+
+@pytest.mark.asyncio
+async def test_keepalive_failed_reply_reconnects(monkeypatch) -> None:
+    client = DvripClient("192.0.2.10", 34567, "admin", "secret")
+    client.session = 5
+    reconnected = False
+
+    async def refused_request(message: int, payload: dict) -> dict:
+        return {"Ret": 606}
+
+    async def fake_reconnect() -> None:
+        nonlocal reconnected
+        reconnected = True
+
+    monkeypatch.setattr(client, "_request", refused_request)
+    monkeypatch.setattr(client, "_reconnect", fake_reconnect)
+
+    await client._keepalive_once()
+
+    assert reconnected is True
+    assert client.session == 0
+
+
+@pytest.mark.asyncio
+async def test_close_releases_an_active_move() -> None:
+    class FakeClient:
+        session = 1
+
+        def __init__(self) -> None:
+            self.calls: list[tuple[str, int, int, str]] = []
+            self.closed = False
+
+        async def ptz(
+            self, command: str, preset: int, step: int = 3, pattern: str = "Start"
+        ) -> None:
+            self.calls.append((command, preset, step, pattern))
+
+        async def close(self) -> None:
+            self.closed = True
+
+    client = FakeClient()
+    backend = DvripBackend(client)
+    backend._direction = "DirectionLeft"
+
+    await backend.close()
+
+    assert client.calls == [("DirectionLeft", -1, 3, "Start")]
+    assert client.closed is True
