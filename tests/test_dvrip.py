@@ -2,7 +2,15 @@ from __future__ import annotations
 
 import pytest
 
-from ptz_bridge.backend.dvrip import DvripBackend, _address, _direction, sofia_hash
+from ptz_bridge.backend.base import BackendError
+from ptz_bridge.backend.dvrip import (
+    DvripBackend,
+    DvripClient,
+    DvripConnectionLost,
+    _address,
+    _direction,
+    sofia_hash,
+)
 
 
 def test_sofia_hash_is_stable() -> None:
@@ -57,3 +65,91 @@ async def test_stop_sends_stop_pattern() -> None:
         ("DirectionRight", 65535, 3, "Start"),
         ("DirectionRight", 65535, 3, "Stop"),
     ]
+
+
+@pytest.mark.asyncio
+async def test_lost_connection_redials_once() -> None:
+    class FakeClient:
+        session = 1
+
+        def __init__(self) -> None:
+            self.calls: list[str] = []
+            self.connects = 0
+
+        async def connect(self) -> None:
+            self.connects += 1
+            self.session = 2
+
+        async def ptz(
+            self, command: str, preset: int, step: int = 3, pattern: str = "Start"
+        ) -> None:
+            self.calls.append(command)
+            if len(self.calls) == 1:
+                raise DvripConnectionLost("socket died")
+
+        async def close(self) -> None:
+            return None
+
+    client = FakeClient()
+    backend = DvripBackend(client)
+
+    await backend.continuous_move(0.5, 0.0)
+
+    assert client.calls == ["DirectionRight", "DirectionRight"]
+    assert client.connects == 1
+
+
+@pytest.mark.asyncio
+async def test_protocol_error_is_not_retried() -> None:
+    class FakeClient:
+        session = 1
+
+        def __init__(self) -> None:
+            self.calls = 0
+            self.connects = 0
+
+        async def connect(self) -> None:
+            self.connects += 1
+
+        async def ptz(
+            self, command: str, preset: int, step: int = 3, pattern: str = "Start"
+        ) -> None:
+            self.calls += 1
+            raise BackendError("DVRIP PTZ failed: 606")
+
+        async def close(self) -> None:
+            return None
+
+    client = FakeClient()
+    backend = DvripBackend(client)
+
+    with pytest.raises(BackendError):
+        await backend.continuous_move(0.5, 0.0)
+
+    assert client.calls == 1
+    assert client.connects == 0
+
+
+@pytest.mark.asyncio
+async def test_write_error_drops_the_socket() -> None:
+    class FakeWriter:
+        def write(self, data: bytes) -> None:
+            raise OSError(104, "Connection reset by peer")
+
+        def close(self) -> None:
+            return None
+
+        async def wait_closed(self) -> None:
+            return None
+
+    client = DvripClient("192.0.2.10", 34567, "admin", "secret")
+    client._writer = FakeWriter()  # type: ignore[assignment]
+    client._reader = object()  # type: ignore[assignment]
+    client.session = 7
+
+    with pytest.raises(DvripConnectionLost):
+        await client._request(1400, {"Name": "OPPTZControl"})
+
+    assert client.session == 0
+    assert client._writer is None
+    assert client._reader is None

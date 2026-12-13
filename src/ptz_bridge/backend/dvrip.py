@@ -5,6 +5,7 @@ import hashlib
 import json
 import logging
 import struct
+from contextlib import suppress
 from urllib.parse import urlparse
 
 from ..config import CameraConfig
@@ -19,6 +20,10 @@ HEADER = struct.Struct("<BB2xII2xHI")
 LOGIN = 1000
 KEEPALIVE = 1006
 PTZ = 1400
+
+
+class DvripConnectionLost(BackendError):
+    """The Sofia socket died; the client has already dropped it."""
 
 
 def sofia_hash(password: str) -> str:
@@ -47,48 +52,90 @@ class DvripClient:
         self._keepalive: asyncio.Task | None = None
         self._alive_interval = 30.0
 
-    async def connect(self) -> None:
-        self._reader, self._writer = await asyncio.open_connection(
-            self.host, self.port
-        )
-        reply = await self._request(
-            LOGIN,
-            {
-                "EncryptType": "MD5",
-                "LoginType": "DVRIP-Web",
-                "PassWord": sofia_hash(self.password),
-                "UserName": self.username,
-            },
-        )
-        if reply.get("Ret") != 100:
-            raise BackendError(f"DVRIP login failed: {reply.get('Ret')}")
-        self.session = int(reply["SessionID"], 16)
-        self._alive_interval = max(5.0, float(reply.get("AliveInterval", 30)))
+    async def connect(self, *, keepalive: bool = True) -> None:
+        async with self._lock:
+            await self._close_socket()
+            self._reader, self._writer = await asyncio.open_connection(
+                self.host, self.port
+            )
+            try:
+                reply = await self._request_locked(
+                    LOGIN,
+                    {
+                        "EncryptType": "MD5",
+                        "LoginType": "DVRIP-Web",
+                        "PassWord": sofia_hash(self.password),
+                        "UserName": self.username,
+                    },
+                )
+            except BaseException:
+                await self._close_socket()
+                raise
+            if reply.get("Ret") != 100:
+                await self._close_socket()
+                raise BackendError(f"DVRIP login failed: {reply.get('Ret')}")
+            self.session = int(reply["SessionID"], 16)
+            self._alive_interval = max(
+                5.0, float(reply.get("AliveInterval", 30))
+            )
         logger.info("DVRIP connected to %s:%d", self.host, self.port)
-        self._keepalive = asyncio.create_task(self._keepalive_loop())
+        if keepalive and self._keepalive is None:
+            self._keepalive = asyncio.create_task(self._keepalive_loop())
 
-    async def close(self) -> None:
-        if self._keepalive:
-            self._keepalive.cancel()
-            self._keepalive = None
-        if self._writer:
-            self._writer.close()
-            await self._writer.wait_closed()
-            self._writer = None
+    def _cancel_keepalive(self) -> None:
+        task = self._keepalive
+        if task is None or task is asyncio.current_task():
+            return
+        task.cancel()
+        self._keepalive = None
+
+    async def _close_socket(self) -> None:
+        """Forget the socket so the next call dials again."""
+        self._cancel_keepalive()
+        writer = self._writer
+        self._writer = None
         self._reader = None
         self.session = 0
+        if writer is not None:
+            writer.close()
+            with suppress(Exception):
+                await writer.wait_closed()
+
+    async def close(self) -> None:
+        await self._close_socket()
 
     async def _keepalive_loop(self) -> None:
         try:
             while True:
                 await asyncio.sleep(self._alive_interval)
                 trace(logger, "DVRIP keepalive")
-                await self._request(
-                    KEEPALIVE,
-                    {"Name": "KeepAlive", "SessionID": f"0x{self.session:08X}"},
-                )
-        except (asyncio.CancelledError, OSError, BackendError):
+                try:
+                    await self._request(
+                        KEEPALIVE,
+                        {"Name": "KeepAlive", "SessionID": f"0x{self.session:08X}"},
+                    )
+                except DvripConnectionLost as error:
+                    logger.warning(
+                        "DVRIP keepalive lost the connection (%s); reconnecting",
+                        error,
+                    )
+                    await self._reconnect()
+        except asyncio.CancelledError:
             return
+
+    async def _reconnect(self) -> None:
+        delay = 1.0
+        while True:
+            try:
+                await self.connect(keepalive=False)
+                logger.info("DVRIP reconnected to %s:%d", self.host, self.port)
+                return
+            except (OSError, BackendError) as error:
+                logger.warning(
+                    "DVRIP reconnect failed (%s); retrying in %.0fs", error, delay
+                )
+                await asyncio.sleep(delay)
+                delay = min(delay * 2.0, 30.0)
 
     async def _request(self, message: int, payload: dict) -> dict:
         async with self._lock:
@@ -104,11 +151,15 @@ class DvripClient:
         header = HEADER.pack(
             255, 0, self.session, self._number, message, len(body) + 2
         )
-        self._writer.write(header + body + b"\x0a\x00")
-        await self._writer.drain()
-        reply_header = await self._reader.readexactly(HEADER.size)
-        _, _, _, _, _, length = HEADER.unpack(reply_header)
-        data = await self._reader.readexactly(length)
+        try:
+            self._writer.write(header + body + b"\x0a\x00")
+            await self._writer.drain()
+            reply_header = await self._reader.readexactly(HEADER.size)
+            _, _, _, _, _, length = HEADER.unpack(reply_header)
+            data = await self._reader.readexactly(length)
+        except (OSError, asyncio.IncompleteReadError) as error:
+            await self._close_socket()
+            raise DvripConnectionLost(f"DVRIP connection lost: {error}") from error
         if data.endswith(b"\x0a\x00"):
             data = data[:-2]
         try:
@@ -176,21 +227,31 @@ class DvripBackend:
     async def get_status(self) -> PtzStatus:
         return PtzStatus(moving=self._moving)
 
+    async def _send(
+        self, command: str, preset: int, step: int = 3, pattern: str = "Start"
+    ) -> None:
+        """Send one PTZ command, redialing once if the socket died."""
+        await self._ensure_connected()
+        try:
+            await self.client.ptz(command, preset=preset, step=step, pattern=pattern)
+        except DvripConnectionLost as error:
+            logger.warning("DVRIP lost the connection (%s); retrying %s", error, command)
+            await self.client.connect()
+            await self.client.ptz(command, preset=preset, step=step, pattern=pattern)
+
     async def continuous_move(self, vx: float, vy: float) -> None:
         command = _direction(vx, vy)
         if command is None:
             await self.stop()
             return
-        await self._ensure_connected()
-        await self.client.ptz(command, preset=65535, step=self.step)
+        await self._send(command, preset=65535, step=self.step)
         self._direction = command
         self._moving = True
 
     async def stop(self) -> None:
         if self._direction is None:
             return
-        await self._ensure_connected()
-        await self.client.ptz(
+        await self._send(
             self._direction, preset=65535, step=self.step, pattern="Stop"
         )
         self._direction = None
@@ -209,8 +270,7 @@ class DvripBackend:
         raise Unsupported("DVRIP presets are not managed by the bridge")
 
     async def goto_preset(self, token: str) -> None:
-        await self._ensure_connected()
-        await self.client.goto_preset(token)
+        await self._send("GotoPreset", preset=int(token))
 
     async def remove_preset(self, token: str) -> None:
         raise Unsupported("DVRIP presets are not managed by the bridge")
