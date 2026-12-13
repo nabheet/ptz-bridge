@@ -8,6 +8,7 @@ from ptz_bridge.backend.dvrip import (
     DvripClient,
     DvripConnectionLost,
     _address,
+    _code,
     _direction,
     sofia_hash,
 )
@@ -63,7 +64,7 @@ async def test_stop_sends_stop_pattern() -> None:
 
     assert client.calls == [
         ("DirectionRight", 65535, 3, "Start"),
-        ("DirectionRight", 65535, 3, "Stop"),
+        ("DirectionRight", -1, 3, "Start"),
     ]
 
 
@@ -153,3 +154,31 @@ async def test_write_error_drops_the_socket() -> None:
     assert client.session == 0
     assert client._writer is None
     assert client._reader is None
+
+
+def test_code_keeps_device_text_on_one_line() -> None:
+    assert _code(606) == "606"
+    assert "\n" not in _code("bad\ncode")
+    assert len(_code("x" * 200)) <= 24
+
+
+@pytest.mark.asyncio
+async def test_keepalive_reconnects_after_unusable_reply(monkeypatch) -> None:
+    client = DvripClient("192.0.2.10", 34567, "admin", "secret")
+    client.session = 5
+    reconnected = False
+
+    async def bad_request(message: int, payload: dict) -> dict:
+        raise BackendError("DVRIP returned invalid JSON: boom")
+
+    async def fake_reconnect() -> None:
+        nonlocal reconnected
+        reconnected = True
+
+    monkeypatch.setattr(client, "_request", bad_request)
+    monkeypatch.setattr(client, "_reconnect", fake_reconnect)
+
+    await client._keepalive_once()
+
+    assert reconnected is True
+    assert client.session == 0

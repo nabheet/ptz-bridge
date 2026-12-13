@@ -26,6 +26,13 @@ class DvripConnectionLost(BackendError):
     """The Sofia socket died; the client has already dropped it."""
 
 
+def _code(value: object) -> str:
+    """A bounded, single-line rendering of a device return code."""
+    text = value if isinstance(value, int) else repr(value)
+    text = str(text).replace("\r", " ").replace("\n", " ")
+    return text if len(text) <= 24 else f"{text[:21]}..."
+
+
 def sofia_hash(password: str) -> str:
     """Xiongmai's obfuscated MD5 password hash."""
     digest = hashlib.md5(password.encode()).digest()
@@ -73,7 +80,7 @@ class DvripClient:
                 raise
             if reply.get("Ret") != 100:
                 await self._close_socket()
-                raise BackendError(f"DVRIP login failed: {reply.get('Ret')}")
+                raise BackendError(f"DVRIP login failed: {_code(reply.get('Ret'))}")
             self.session = int(reply["SessionID"], 16)
             self._alive_interval = max(
                 5.0, float(reply.get("AliveInterval", 30))
@@ -108,20 +115,31 @@ class DvripClient:
         try:
             while True:
                 await asyncio.sleep(self._alive_interval)
-                trace(logger, "DVRIP keepalive")
-                try:
-                    await self._request(
-                        KEEPALIVE,
-                        {"Name": "KeepAlive", "SessionID": f"0x{self.session:08X}"},
-                    )
-                except DvripConnectionLost as error:
-                    logger.warning(
-                        "DVRIP keepalive lost the connection (%s); reconnecting",
-                        error,
-                    )
-                    await self._reconnect()
+                await self._keepalive_once()
         except asyncio.CancelledError:
             return
+        finally:
+            if self._keepalive is asyncio.current_task():
+                self._keepalive = None
+
+    async def _keepalive_once(self) -> None:
+        """One heartbeat; a dead or unusable socket is replaced."""
+        trace(logger, "DVRIP keepalive")
+        try:
+            await self._request(
+                KEEPALIVE,
+                {"Name": "KeepAlive", "SessionID": f"0x{self.session:08X}"},
+            )
+        except DvripConnectionLost as error:
+            logger.warning(
+                "DVRIP keepalive lost the connection (%s); reconnecting", error
+            )
+            await self._reconnect()
+        except BackendError as error:
+            # A reply that cannot be used leaves the session unusable too.
+            logger.warning("DVRIP keepalive failed (%s); reconnecting", error)
+            await self._close_socket()
+            await self._reconnect()
 
     async def _reconnect(self) -> None:
         delay = 1.0
@@ -196,8 +214,8 @@ class DvripClient:
             },
         )
         if reply.get("Ret") != 100:
-            logger.warning("DVRIP PTZ %s failed: %s", command, reply.get("Ret"))
-            raise BackendError(f"DVRIP PTZ failed: {reply.get('Ret')}")
+            logger.warning("DVRIP PTZ %s failed: %s", command, _code(reply.get("Ret")))
+            raise BackendError(f"DVRIP PTZ failed: {_code(reply.get('Ret'))}")
 
     async def goto_preset(self, token: str) -> None:
         await self.ptz("GotoPreset", int(token))
@@ -251,9 +269,9 @@ class DvripBackend:
     async def stop(self) -> None:
         if self._direction is None:
             return
-        await self._send(
-            self._direction, preset=65535, step=self.step, pattern="Stop"
-        )
+        # This firmware ignores a "Stop" pattern; releasing the same direction
+        # with preset -1 is what stops the motor.
+        await self._send(self._direction, preset=-1, step=self.step)
         self._direction = None
         self._moving = False
 
