@@ -266,7 +266,10 @@ class CameraRuntime:
             status.zoom,
             status.moving,
         )
-        moving = "MOVING" if (self.mover.moving or status.moving) else "IDLE"
+        moving = "MOVING" if (
+            self.mover.moving
+            or (self.config.backend_move_status and status.moving)
+        ) else "IDLE"
         pan = status.pan
         tilt = status.tilt
         if not self.backend.capabilities.position:

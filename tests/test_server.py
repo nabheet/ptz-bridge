@@ -298,5 +298,49 @@ async def test_status_reports_idle_and_position() -> None:
         )
         text = await response.text()
     assert response.status == 200
-    assert "IDLE" in text
+    assert "<tt:PanTilt>IDLE</tt:PanTilt>" in text
     assert "<tt:PanTilt" in text
+
+
+@pytest.mark.asyncio
+async def test_status_includes_backend_move_status_by_default() -> None:
+    backend = FakeBackend()
+    backend.moving = True
+    mover = Mover(backend, CalibrationConfig(latency=0.0))
+    runtime = CameraRuntime(
+        CameraConfig(name="test", port=0),
+        backend,
+        mover,
+        PresetManager(backend, mover),
+    )
+    async with TestClient(TestServer(make_app(runtime))) as client:
+        response = await client.post(
+            "/onvif/ptz_service",
+            data=STATUS,
+            headers={"Content-Type": "application/soap+xml"},
+        )
+        text = await response.text()
+    assert response.status == 200
+    assert "<tt:PanTilt>MOVING</tt:PanTilt>" in text
+
+
+@pytest.mark.asyncio
+async def test_status_can_ignore_stuck_backend_move_status() -> None:
+    backend = FakeBackend()
+    backend.moving = True
+    mover = Mover(backend, CalibrationConfig(latency=0.0))
+    runtime = CameraRuntime(
+        CameraConfig(name="test", port=0, backend_move_status=False),
+        backend,
+        mover,
+        PresetManager(backend, mover),
+    )
+    async with TestClient(TestServer(make_app(runtime))) as client:
+        response = await client.post(
+            "/onvif/ptz_service",
+            data=STATUS,
+            headers={"Content-Type": "application/soap+xml"},
+        )
+        text = await response.text()
+    assert response.status == 200
+    assert "<tt:PanTilt>IDLE</tt:PanTilt>" in text
