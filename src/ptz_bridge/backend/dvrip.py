@@ -244,7 +244,7 @@ class DvripClient:
         return _parse_reply(data)
 
     async def ptz(
-        self, command: str, preset: int, step: int = 3, pattern: str = "Start"
+        self, command: str, preset: int, step: int = 3, pattern: str = "SetBegin"
     ) -> None:
         logger.debug(
             "DVRIP PTZ %s preset=%s step=%s pattern=%s",
@@ -322,7 +322,7 @@ class DvripBackend:
         return PtzStatus(moving=self._moving)
 
     async def _send(
-        self, command: str, preset: int, step: int = 3, pattern: str = "Start"
+        self, command: str, preset: int, step: int = 3, pattern: str = "SetBegin"
     ) -> None:
         """Send one PTZ command, redialing once if the socket died."""
         await self._ensure_connected()
@@ -352,8 +352,8 @@ class DvripBackend:
     async def stop(self) -> None:
         if self._direction is None:
             return
-        # This firmware ignores a "Stop" pattern; releasing the same direction
-        # with preset -1 is what stops the motor.
+        # This firmware ignores a "Stop" pattern, and it ignores a release sent
+        # with "Start"; "SetBegin" with preset -1 is what stops the motor.
         await self._send(self._direction, preset=-1, step=self.step)
         self._direction = None
         self._moving = False

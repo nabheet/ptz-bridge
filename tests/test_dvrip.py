@@ -59,7 +59,7 @@ async def test_stop_sends_stop_pattern() -> None:
             self.calls: list[tuple[str, int, int, str]] = []
 
         async def ptz(
-            self, command: str, preset: int, step: int = 3, pattern: str = "Start"
+            self, command: str, preset: int, step: int = 3, pattern: str = "SetBegin"
         ) -> None:
             self.calls.append((command, preset, step, pattern))
 
@@ -73,8 +73,8 @@ async def test_stop_sends_stop_pattern() -> None:
     await backend.stop()
 
     assert client.calls == [
-        ("DirectionRight", 65535, 3, "Start"),
-        ("DirectionRight", -1, 3, "Start"),
+        ("DirectionRight", 65535, 3, "SetBegin"),
+        ("DirectionRight", -1, 3, "SetBegin"),
     ]
 
 
@@ -92,7 +92,7 @@ async def test_lost_connection_redials_once() -> None:
             self.session = 2
 
         async def ptz(
-            self, command: str, preset: int, step: int = 3, pattern: str = "Start"
+            self, command: str, preset: int, step: int = 3, pattern: str = "SetBegin"
         ) -> None:
             self.calls.append(command)
             if len(self.calls) == 1:
@@ -123,7 +123,7 @@ async def test_protocol_error_is_not_retried() -> None:
             self.connects += 1
 
         async def ptz(
-            self, command: str, preset: int, step: int = 3, pattern: str = "Start"
+            self, command: str, preset: int, step: int = 3, pattern: str = "SetBegin"
         ) -> None:
             self.calls += 1
             raise BackendError("DVRIP PTZ failed: 606")
@@ -242,7 +242,7 @@ async def test_close_releases_an_active_move() -> None:
             self.closed = False
 
         async def ptz(
-            self, command: str, preset: int, step: int = 3, pattern: str = "Start"
+            self, command: str, preset: int, step: int = 3, pattern: str = "SetBegin"
         ) -> None:
             self.calls.append((command, preset, step, pattern))
 
@@ -255,7 +255,7 @@ async def test_close_releases_an_active_move() -> None:
 
     await backend.close()
 
-    assert client.calls == [("DirectionLeft", -1, 3, "Start")]
+    assert client.calls == [("DirectionLeft", -1, 3, "SetBegin")]
     assert client.closed is True
 
 
@@ -384,7 +384,7 @@ async def test_failed_redial_is_a_backend_error() -> None:
             raise OSError("network down")
 
         async def ptz(
-            self, command: str, preset: int, step: int = 3, pattern: str = "Start"
+            self, command: str, preset: int, step: int = 3, pattern: str = "SetBegin"
         ) -> None:
             self.calls += 1
             raise DvripConnectionLost("socket died")
