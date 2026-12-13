@@ -244,7 +244,7 @@ class DvripClient:
         return _parse_reply(data)
 
     async def ptz(
-        self, command: str, preset: int, step: int = 3, pattern: str = "SetBegin"
+        self, command: str, preset: int, step: int = 3, pattern: str = "Start"
     ) -> None:
         logger.debug(
             "DVRIP PTZ %s preset=%s step=%s pattern=%s",
@@ -299,7 +299,12 @@ class DvripBackend:
                 # Shutting down mid-move must not leave the motor running.
                 try:
                     await asyncio.wait_for(
-                        self._send(self._direction, preset=-1, step=self.step),
+                        self._send(
+                            self._direction,
+                            preset=-1,
+                            step=self.step,
+                            pattern="SetBegin",
+                        ),
                         timeout=5.0,
                     )
                     self._direction = None
@@ -322,7 +327,7 @@ class DvripBackend:
         return PtzStatus(moving=self._moving)
 
     async def _send(
-        self, command: str, preset: int, step: int = 3, pattern: str = "SetBegin"
+        self, command: str, preset: int, step: int = 3, pattern: str = "Start"
     ) -> None:
         """Send one PTZ command, redialing once if the socket died."""
         await self._ensure_connected()
@@ -353,8 +358,11 @@ class DvripBackend:
         if self._direction is None:
             return
         # This firmware ignores a "Stop" pattern, and it ignores a release sent
-        # with "Start"; "SetBegin" with preset -1 is what stops the motor.
-        await self._send(self._direction, preset=-1, step=self.step)
+        # with "Start"; "SetBegin" with preset -1 is what stops the motor. The
+        # start stays on "Start", which is the pattern proven to move it.
+        await self._send(
+            self._direction, preset=-1, step=self.step, pattern="SetBegin"
+        )
         self._direction = None
         self._moving = False
 

@@ -73,7 +73,7 @@ async def test_stop_sends_stop_pattern() -> None:
     await backend.stop()
 
     assert client.calls == [
-        ("DirectionRight", 65535, 3, "SetBegin"),
+        ("DirectionRight", 65535, 3, "Start"),
         ("DirectionRight", -1, 3, "SetBegin"),
     ]
 
@@ -396,3 +396,26 @@ async def test_failed_redial_is_a_backend_error() -> None:
 
     with pytest.raises(BackendError):
         await backend.continuous_move(0.5, 0.0)
+
+
+@pytest.mark.asyncio
+async def test_ptz_payload_carries_the_pattern_and_preset(monkeypatch) -> None:
+    client = DvripClient("192.0.2.10", 34567, "admin", "secret")
+    client.session = 1
+    sent: dict = {}
+
+    async def fake_request(message: int, payload: dict) -> dict:
+        sent.update(payload)
+        return {"Ret": 100}
+
+    monkeypatch.setattr(client, "_request", fake_request)
+
+    await client.ptz("DirectionRight", 65535, 3)
+    parameter = sent["OPPTZControl"]["Parameter"]
+    assert parameter["Pattern"] == "Start"
+    assert parameter["Preset"] == 65535
+
+    await client.ptz("DirectionRight", -1, 3, pattern="SetBegin")
+    parameter = sent["OPPTZControl"]["Parameter"]
+    assert parameter["Pattern"] == "SetBegin"
+    assert parameter["Preset"] == -1
