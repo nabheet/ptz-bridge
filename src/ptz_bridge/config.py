@@ -68,6 +68,7 @@ class CameraConfig:
     state_path: str | None = None
     manufacturer: str = "ptz-bridge"
     model: str = "ptz-bridge"
+    backend_move_status: bool = True
     goolink_host: str | None = None
     goolink_port: int = 30000
     goolink_login_file: str | None = None
@@ -94,6 +95,12 @@ def _homing_from_dict(data: dict) -> HomingConfig:
     if "marker" in values and values["marker"] is not None:
         values["marker"] = [float(item) for item in values["marker"]]
     return HomingConfig(**values)
+
+
+def _boolean(name: str, value: object) -> bool:
+    if not isinstance(value, bool):
+        raise ValueError(f"{name} must be a boolean")
+    return value
 
 
 def _camera_from_dict(name: str, data: dict) -> CameraConfig:
@@ -126,6 +133,9 @@ def _camera_from_dict(name: str, data: dict) -> CameraConfig:
         state_path=data.get("state_path"),
         manufacturer=data.get("manufacturer", "ptz-bridge"),
         model=data.get("model", "ptz-bridge"),
+        backend_move_status=_boolean(
+            "backend_move_status", data.get("backend_move_status", True)
+        ),
         goolink_host=goolink.get("host"),
         goolink_port=int(goolink.get("port", 30000)),
         goolink_login_file=goolink.get("login_file"),

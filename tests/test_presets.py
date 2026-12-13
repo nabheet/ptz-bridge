@@ -36,12 +36,16 @@ class FakeMover:
     def __init__(self) -> None:
         self.moves: list[PtzStatus] = []
         self.homed = 0
+        self.zoom_resets = 0
 
     async def move_to(self, target: PtzStatus) -> None:
         self.moves.append(target)
 
     async def move_home(self) -> None:
         self.homed += 1
+
+    async def reset_zoom(self) -> None:
+        self.zoom_resets += 1
 
 
 class FakeHomer:
@@ -163,3 +167,44 @@ async def test_other_preset_still_moves() -> None:
     assert len(manager.mover.moves) == 1
     assert manager.mover.moves[0].pan == 0.4
     assert manager.mover.moves[0].tilt == -0.2
+    assert manager.mover.zoom_resets == 0
+
+
+async def test_home_resets_zoom_without_homer() -> None:
+    backend = FakeBackend()
+    backend.capabilities = Capabilities(
+        relative=False, absolute=True, presets=False, position=True, zoom=True
+    )
+    manager = PresetManager(
+        backend,
+        FakeMover(),
+        presets={"home": {"pan": 0.5, "tilt": -0.9}},
+    )
+
+    await manager.goto_preset("home")
+
+    assert manager.mover.zoom_resets == 1
+    assert len(manager.mover.moves) == 1
+    assert manager.mover.moves[0].pan == 0.5
+    assert manager.mover.moves[0].tilt == -0.9
+
+
+async def test_home_moves_when_zoom_reset_fails() -> None:
+    class FailingZoomMover(FakeMover):
+        async def reset_zoom(self) -> None:
+            raise OSError("zoom offline")
+
+    backend = FakeBackend()
+    backend.capabilities = Capabilities(
+        relative=False, absolute=True, presets=False, position=True, zoom=True
+    )
+    manager = PresetManager(
+        backend,
+        FailingZoomMover(),
+        presets={"home": {"pan": 0.5, "tilt": -0.9}},
+    )
+
+    await manager.goto_preset("home")
+
+    assert len(manager.mover.moves) == 1
+    assert manager.mover.moves[0].pan == 0.5

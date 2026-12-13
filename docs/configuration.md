@@ -64,6 +64,7 @@ cameras:
 | `presets` | no | initial virtual presets |
 | `state_path` | no | JSON file for virtual presets |
 | `manufacturer` / `model` | no | values returned by `GetDeviceInformation` |
+| `backend_move_status` | no | include the camera's pan/tilt `MoveStatus`; default `true` |
 
 ### Capabilities
 
@@ -83,6 +84,11 @@ capabilities:
 
 For cameras without `position`, the bridge still returns a zero position so
 Frigate can initialize relative moves, and `home` is tracked in memory.
+
+Set `backend_move_status: false` when a camera latches `MOVING` on pan/tilt
+after a move and never reports `IDLE`. The bridge then reports only its own
+pan/tilt move state. `Zoom` is always reported as `IDLE`. Leave the default
+for cameras that report `PanTilt` correctly.
 
 ### Calibration
 

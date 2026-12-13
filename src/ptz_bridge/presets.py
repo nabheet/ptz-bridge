@@ -115,10 +115,17 @@ class PresetManager:
         if named_home and camera_home:
             await self._goto_home_preset()
             return
-        if self.homer is not None and (named_home or await self._is_home(token)):
+        home_check = named_home or (
+            self.homer is not None and await self._is_home(token)
+        )
+        if home_check:
             reset_zoom = getattr(self.mover, "reset_zoom", None)
             if reset_zoom is not None and self.backend.capabilities.zoom:
-                await reset_zoom()
+                try:
+                    await reset_zoom()
+                except (BackendError, OSError) as exc:
+                    logger.warning("zoom reset failed for %s: %s", token, exc)
+        if self.homer is not None and home_check:
             if await self.homer.home():
                 return
             if camera_home:
