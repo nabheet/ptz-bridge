@@ -368,3 +368,31 @@ async def test_a_silent_peer_times_out_and_drops_the_socket(monkeypatch) -> None
         await client._request(KEEPALIVE, {"Name": "KeepAlive"})
 
     assert client.session == 0
+    assert client._reader is None
+    assert client._writer is None
+
+
+@pytest.mark.asyncio
+async def test_failed_redial_is_a_backend_error() -> None:
+    class FakeClient:
+        session = 1
+
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def connect(self) -> None:
+            raise OSError("network down")
+
+        async def ptz(
+            self, command: str, preset: int, step: int = 3, pattern: str = "Start"
+        ) -> None:
+            self.calls += 1
+            raise DvripConnectionLost("socket died")
+
+        async def close(self) -> None:
+            return None
+
+    backend = DvripBackend(FakeClient())
+
+    with pytest.raises(BackendError):
+        await backend.continuous_move(0.5, 0.0)

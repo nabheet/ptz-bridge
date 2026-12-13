@@ -21,6 +21,7 @@ HEADER = struct.Struct("<BB2xII2xHI")
 MAX_REPLY = 1 << 20
 MAX_ALIVE_SECONDS = 300.0
 REQUEST_TIMEOUT = 10.0
+CLOSE_TIMEOUT = 2.0
 LOGIN = 1000
 KEEPALIVE = 1006
 PTZ = 1400
@@ -157,7 +158,8 @@ class DvripClient:
         if writer is not None:
             writer.close()
             with suppress(Exception):
-                await writer.wait_closed()
+                async with asyncio.timeout(CLOSE_TIMEOUT):
+                    await writer.wait_closed()
 
     async def close(self) -> None:
         await self._close_socket()
@@ -328,8 +330,15 @@ class DvripBackend:
             await self.client.ptz(command, preset=preset, step=step, pattern=pattern)
         except DvripConnectionLost as error:
             logger.warning("DVRIP lost the connection (%s); retrying %s", error, command)
-            await self.client.connect()
-            await self.client.ptz(command, preset=preset, step=step, pattern=pattern)
+            try:
+                await self.client.connect()
+            except OSError as dial_error:
+                raise BackendError(
+                    f"DVRIP redial failed: {dial_error}"
+                ) from dial_error
+            await self.client.ptz(
+                command, preset=preset, step=step, pattern=pattern
+            )
 
     async def continuous_move(self, vx: float, vy: float) -> None:
         command = _direction(vx, vy)
