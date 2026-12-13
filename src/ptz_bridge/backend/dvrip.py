@@ -299,7 +299,12 @@ class DvripBackend:
                 # Shutting down mid-move must not leave the motor running.
                 try:
                     await asyncio.wait_for(
-                        self._send(self._direction, preset=-1, step=self.step),
+                        self._send(
+                            self._direction,
+                            preset=-1,
+                            step=self.step,
+                            pattern="SetBegin",
+                        ),
                         timeout=5.0,
                     )
                     self._direction = None
@@ -352,9 +357,12 @@ class DvripBackend:
     async def stop(self) -> None:
         if self._direction is None:
             return
-        # This firmware ignores a "Stop" pattern; releasing the same direction
-        # with preset -1 is what stops the motor.
-        await self._send(self._direction, preset=-1, step=self.step)
+        # This firmware ignores a "Stop" pattern, and it ignores a release sent
+        # with "Start"; "SetBegin" with preset -1 is what stops the motor. The
+        # start stays on "Start", which is the pattern proven to move it.
+        await self._send(
+            self._direction, preset=-1, step=self.step, pattern="SetBegin"
+        )
         self._direction = None
         self._moving = False
 
