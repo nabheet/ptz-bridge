@@ -1,9 +1,15 @@
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
+from ptz_bridge.backend import dvrip
 from ptz_bridge.backend.base import BackendError
 from ptz_bridge.backend.dvrip import (
+    HEADER,
+    KEEPALIVE,
+    MAX_REPLY,
     DvripBackend,
     DvripClient,
     DvripConnectionLost,
@@ -12,6 +18,7 @@ from ptz_bridge.backend.dvrip import (
     _code,
     _direction,
     _parse_reply,
+    _reply_length,
     _session_id,
     sofia_hash,
 )
@@ -312,3 +319,52 @@ async def test_close_always_closes_the_client() -> None:
     await backend.close()
 
     assert client.closed is True
+
+
+def test_oversized_reply_length_is_refused() -> None:
+    header = HEADER.pack(255, 0, 1, 1, KEEPALIVE, MAX_REPLY + 1)
+    with pytest.raises(BackendError):
+        _reply_length(header)
+
+
+def test_parse_reply_rejects_invalid_utf8() -> None:
+    with pytest.raises(BackendError):
+        _parse_reply(b"\xff\xfe")
+
+
+def test_alive_seconds_rejects_infinite_intervals() -> None:
+    assert _alive_seconds({"AliveInterval": float("inf")}) == 30.0
+    assert _alive_seconds({"AliveInterval": float("nan")}) == 30.0
+    assert _alive_seconds({"AliveInterval": 99_999}) == 300.0
+
+
+@pytest.mark.asyncio
+async def test_a_silent_peer_times_out_and_drops_the_socket(monkeypatch) -> None:
+    class SilentReader:
+        async def readexactly(self, size: int) -> bytes:
+            await asyncio.sleep(10)
+            return b""
+
+    class FakeWriter:
+        def write(self, data: bytes) -> None:
+            return None
+
+        async def drain(self) -> None:
+            return None
+
+        def close(self) -> None:
+            return None
+
+        async def wait_closed(self) -> None:
+            return None
+
+    monkeypatch.setattr(dvrip, "REQUEST_TIMEOUT", 0.05)
+    client = DvripClient("192.0.2.10", 34567, "admin", "secret")
+    client._writer = FakeWriter()  # type: ignore[assignment]
+    client._reader = SilentReader()  # type: ignore[assignment]
+    client.session = 9
+
+    with pytest.raises(DvripConnectionLost):
+        await client._request(KEEPALIVE, {"Name": "KeepAlive"})
+
+    assert client.session == 0

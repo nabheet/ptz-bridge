@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import math
 import struct
 from contextlib import suppress
 from urllib.parse import urlparse
@@ -17,6 +18,9 @@ from .base import BackendError, Unsupported
 logger = logging.getLogger(__name__)
 
 HEADER = struct.Struct("<BB2xII2xHI")
+MAX_REPLY = 1 << 20
+MAX_ALIVE_SECONDS = 300.0
+REQUEST_TIMEOUT = 10.0
 LOGIN = 1000
 KEEPALIVE = 1006
 PTZ = 1400
@@ -48,15 +52,27 @@ def _session_id(reply: dict) -> int:
 
 def _alive_seconds(reply: dict) -> float:
     try:
-        return max(5.0, float(reply.get("AliveInterval", 30)))
+        seconds = float(reply.get("AliveInterval", 30))
     except (TypeError, ValueError):
         return 30.0
+    if not math.isfinite(seconds):
+        return 30.0
+    return min(max(5.0, seconds), MAX_ALIVE_SECONDS)
+
+
+def _reply_length(header: bytes) -> int:
+    _, _, _, _, _, length = HEADER.unpack(header)
+    if length > MAX_REPLY:
+        raise BackendError(
+            f"DVRIP reply length {length} exceeds the {MAX_REPLY} cap"
+        )
+    return length
 
 
 def _parse_reply(data: bytes) -> dict:
     try:
         reply = json.loads(data)
-    except json.JSONDecodeError as error:
+    except (ValueError, RecursionError) as error:
         raise BackendError(f"DVRIP returned invalid JSON: {error}") from error
     if not isinstance(reply, dict):
         raise BackendError("DVRIP reply was not a JSON object")
@@ -92,19 +108,20 @@ class DvripClient:
     async def connect(self, *, keepalive: bool = True) -> None:
         async with self._lock:
             await self._close_socket()
-            self._reader, self._writer = await asyncio.open_connection(
-                self.host, self.port
-            )
             try:
-                reply = await self._request_locked(
-                    LOGIN,
-                    {
-                        "EncryptType": "MD5",
-                        "LoginType": "DVRIP-Web",
-                        "PassWord": sofia_hash(self.password),
-                        "UserName": self.username,
-                    },
-                )
+                async with asyncio.timeout(REQUEST_TIMEOUT):
+                    self._reader, self._writer = await asyncio.open_connection(
+                        self.host, self.port
+                    )
+                    reply = await self._request_locked(
+                        LOGIN,
+                        {
+                            "EncryptType": "MD5",
+                            "LoginType": "DVRIP-Web",
+                            "PassWord": sofia_hash(self.password),
+                            "UserName": self.username,
+                        },
+                    )
             except BaseException:
                 await self._close_socket()
                 raise
@@ -208,14 +225,18 @@ class DvripClient:
             255, 0, self.session, self._number, message, len(body) + 2
         )
         try:
-            self._writer.write(header + body + b"\x0a\x00")
-            await self._writer.drain()
-            reply_header = await self._reader.readexactly(HEADER.size)
-            _, _, _, _, _, length = HEADER.unpack(reply_header)
-            data = await self._reader.readexactly(length)
-        except (OSError, asyncio.IncompleteReadError) as error:
+            async with asyncio.timeout(REQUEST_TIMEOUT):
+                self._writer.write(header + body + b"\x0a\x00")
+                await self._writer.drain()
+                reply_header = await self._reader.readexactly(HEADER.size)
+                length = _reply_length(reply_header)
+                data = await self._reader.readexactly(length)
+        except (OSError, asyncio.IncompleteReadError, TimeoutError) as error:
             await self._close_socket()
             raise DvripConnectionLost(f"DVRIP connection lost: {error}") from error
+        except BackendError:
+            await self._close_socket()
+            raise
         if data.endswith(b"\x0a\x00"):
             data = data[:-2]
         return _parse_reply(data)
