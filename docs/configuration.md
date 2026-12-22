@@ -50,7 +50,7 @@ cameras:
 | Key | Required | Description |
 | --- | --- | --- |
 | `port` | yes | ONVIF server port for this camera |
-| `driver` | no | `onvif` (default), `foscam`, or `dvrip` |
+| `driver` | no | `onvif` (default), `foscam`, `dvrip`, or `hi3510` |
 | `url` | yes | camera endpoint; driver-specific |
 | `ptz_url` | no | ONVIF PTZ endpoint when it differs from `url` |
 | `profile` | no | ONVIF media profile token |
@@ -134,6 +134,18 @@ Presets are real camera presets when available.
 Xiongmai DVRIP/Sofia on TCP 34567. `url` may be `dvrip://192.0.2.30:34567` or
 just the host. Directional moves are start/stop commands; the bridge pulses
 them for relative FOV moves.
+
+### `hi3510`
+
+HiSilicon hi3510 CGI PTZ, found in some inexpensive cameras without ONVIF.
+Tested with a WESECUU light bulb camera (model `T-CP8040LF-W3M`).
+`url` is the camera base URL (for example `http://192.0.2.40`). `username`
+defaults to `admin` and the password to blank. The bridge pulses relative moves
+using `calibration`.
+
+The camera's preset list cannot be read, so only `home` is exposed. It recalls
+camera preset `home_preset` (default `1`); `preset_url` is not needed. Diagonal
+moves use the dominant axis because some cameras reject diagonal commands.
 
 ## GooLink zoom
 

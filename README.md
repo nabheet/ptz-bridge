@@ -40,6 +40,7 @@ Frigate needs no patches and no plugins (it has no plugin system). Point its
 | `onvif` | ONVIF, Xiongmai, Fullhan, Tapo, Dahua | continuous/relative/absolute | pass-through |
 | `foscam` | Foscam CGI (`CGIProxy.fcgi`) | continuous | real or virtual |
 | `dvrip` | Xiongmai DVRIP/Sofia on TCP 34567 | start/stop pulses | virtual |
+| `hi3510` | HiSilicon hi3510 CGI (`ptzctrl.cgi`) | continuous | home only |
 | `fake` | tests | simulated | virtual |
 
 Backends are small classes. Adding a camera protocol means adding one backend,
